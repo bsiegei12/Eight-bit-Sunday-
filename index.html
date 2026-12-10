@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8-Bit Sunday</title>
+<meta name="claude:search" content="8-Bit Sunday is a retro pixel-art American football game built on real 2026 pro football rosters, stats and combine numbers. Pick one of 32 teams, call plays, throw to numbered receivers, run and juke, kick field goals with a timing meter, and call the defense while opponent drives play out. Includes a season hub with depth charts, standings, the real schedule, playoffs and a searchable player database with derived 0-99 ratings. An arcade sports game in the spirit of classic 8-bit football.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="loading" class="loading"><p class="logo-s">8-Bit Sunday</p><div class="lbar"><i id="load-bar"></i></div><p id="load-txt">Loading rosters…</p></div>
+
+<section id="scr-play" class="screen">
+  <div class="wrap play-wrap">
+    <div id="sb" class="sb" hidden></div>
+    <div class="console">
+      <div id="stage" class="stage">
+        <canvas id="cv" width="640" height="360" aria-label="Football field"></canvas>
+        <div class="crt" aria-hidden="true"></div>
+        <div id="touch" class="touch" hidden><button id="btn-juke" class="btn juke">Juke</button></div>
+      </div>
+
+      <div id="ov-title" class="ov ov-title" hidden>
+        <h1 class="logo">8-Bit Sunday</h1>
+        <p class="tag-line">Real rosters. Real stats. Your Sunday.</p>
+        <p id="meta-line" class="fine"></p>
+        <div class="row center">
+          <button id="btn-continue" class="btn primary" hidden>Continue</button>
+          <button id="btn-new" class="btn primary">New season</button>
+          <button id="btn-how" class="btn">How to play</button>
+        </div>
+        <div id="how" class="how" hidden>
+          <ul>
+            <li><b>Call a play</b> from the playbook, then tap the field or press <kbd>Space</kbd> to snap.</li>
+            <li><b>Pass:</b> tap a receiver, or press his number <kbd>1</kbd>–<kbd>5</kbd>. Drag from the QB to scramble. Tap open grass to throw to a spot.</li>
+            <li><b>Run:</b> arrows or <kbd>WASD</kbd>, or hold a finger where you want to go. <kbd>Space</kbd> or a double tap to juke.</li>
+            <li><b>Kicks:</b> stop the needle in the green.</li>
+            <li><b>Defense:</b> choose a scheme. Blitzing gets sacks but gives up big plays.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div id="ov-call" class="ov ov-call" hidden>
+        <div class="call-top"><b id="call-sit"></b><span id="call-last" class="last"></span></div>
+        <div id="call-plays" class="plays"></div>
+        <div id="call-sp" class="sp"></div>
+      </div>
+
+      <div id="ov-def" class="ov ov-def" hidden>
+        <div class="def-l"><b id="def-head"></b><ul id="def-lines" class="ticker" aria-live="polite"></ul></div>
+        <div class="def-r"><p class="lbl">Defensive call</p><div id="def-calls" class="chips"></div><p id="def-note" class="fine"></p>
+          <div class="row"><button id="def-auto" class="btn">Pause</button><button id="def-skip" class="btn">Skip drive</button></div></div>
+      </div>
+
+      <div id="ov-msg" class="ov ov-msg" hidden role="dialog" aria-labelledby="msg-t">
+        <h2 id="msg-t"></h2><div id="msg-b"></div><div id="msg-btns" class="row center"></div>
+      </div>
+    </div>
+    <p class="rotate">Turn your phone sideways for a bigger field.</p>
+    <div class="help-row"><button id="btn-quit" class="btn xs ghost" data-act="home">Menu</button>
+      <p class="help">Snap: <kbd>Space</kbd> · Throw: <kbd>1</kbd>–<kbd>5</kbd> or tap a receiver · Move: arrows or <kbd>WASD</kbd> · Juke: <kbd>Space</kbd> · Plays: <kbd>1</kbd>–<kbd>0</kbd></p></div>
+  </div>
+</section>
+
+<section id="scr-pick" class="screen" hidden>
+  <div class="wrap">
+    <header class="page-h"><button class="btn xs ghost" data-act="home">← Menu</button><h1>Pick your team</h1><p>Every roster is the real 2026 active roster. Ratings come from each player's real numbers.</p></header>
+    <div id="pick-grid"></div>
+  </div>
+</section>
+
+<section id="scr-hub" class="screen" hidden>
+  <header id="hub-head" class="hub-head">
+    <div class="wrap hh">
+      <div id="hub-team" class="hh-team"></div>
+      <div id="hub-rt" class="hh-rt"></div>
+    </div>
+    <nav class="wrap tabs" id="hub-tabs" aria-label="Team menu">
+      <button data-tab="game">Game day</button><button data-tab="roster">Roster</button><button data-tab="standings">Standings</button>
+      <button data-tab="schedule">Schedule</button><button data-tab="league">Players</button><button data-tab="settings">Settings</button>
+      <button class="ghost-tab" data-act="home">Menu</button>
+    </nav>
+  </header>
+  <div class="wrap"><div id="hub-body" class="hub-body"></div></div>
+</section>
+
+<div id="modal" class="modal" hidden>
+  <div class="pc-wrap" role="dialog" aria-modal="true" aria-labelledby="pc-title">
+    <button id="pc-close" class="btn xs pc-x" aria-label="Close">✕</button>
+    <div id="pc"></div>
+  </div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/league.js"></script>
+<script src="js/field.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
