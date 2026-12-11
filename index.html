@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>8-Bit Sunday</title>
-<meta name="claude:search" content="8-Bit Sunday is a retro pixel-art American football game built on real 2026 pro football rosters, stats and combine numbers. Pick one of 32 teams, call plays, throw to numbered receivers, run, juke and kick, and call the defense while opponent drives play out. An adaptive AI learns your habits, counters them and copies your style, scaling from Hard to Impossible. A season hub has depth charts, standings, the real schedule, playoffs and a player database. Arcade football in the spirit of 8-bit classics.">
+<meta name="claude:search" content="8-Bit Sunday is a retro pixel-art American football game built on real 2026 pro football rosters, stats and combine numbers. Call plays, throw, run, juke and kick, and play defense yourself or sim drives. Stars have X-Factors and abilities that light up when they catch fire. Modes: a full season with upgrades and trades, a career for a player you create, and 2 players on one device. Five difficulties: Easy, Normal, Hard, Impossible, and Adaptive, an AI that learns your habits, counters them and copies your style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23143222'/%3E%3Cellipse cx='8' cy='8' rx='6' ry='3.6' fill='%238a4b20'/%3E%3Cpath d='M5 8h6M6.5 7v2M8 7v2M9.5 7v2' stroke='%23fff' stroke-width='.8'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -20,7 +21,7 @@
       <div id="stage" class="stage">
         <canvas id="cv" width="640" height="360" aria-label="Football field"></canvas>
         <div class="crt" aria-hidden="true"></div>
-        <div id="touch" class="touch" hidden><button id="btn-juke" class="btn juke">Juke</button></div>
+        <div id="touch" class="touch" hidden><button id="btn-switch" class="btn juke jswitch" hidden>Switch</button><button id="btn-juke" class="btn juke">Juke</button></div>
       </div>
 
       <div id="ov-title" class="ov ov-title" hidden>
@@ -29,7 +30,10 @@
         <p id="meta-line" class="fine"></p>
         <div class="row center">
           <button id="btn-continue" class="btn primary" hidden>Continue</button>
+          <button id="btn-ccontinue" class="btn primary" hidden>Continue career</button>
           <button id="btn-new" class="btn primary">New season</button>
+          <button id="btn-career" class="btn">Career</button>
+          <button id="btn-vs" class="btn">2 players</button>
           <button id="btn-how" class="btn">How to play</button>
         </div>
         <div id="how" class="how" hidden>
@@ -38,8 +42,13 @@
             <li><b>Pass:</b> tap a receiver, or press his number <kbd>1</kbd>–<kbd>5</kbd>. Drag from the QB to scramble. Tap open grass to throw to a spot.</li>
             <li><b>Run:</b> arrows or <kbd>WASD</kbd>, or hold a finger where you want to go. <kbd>Space</kbd> or a double tap to juke.</li>
             <li><b>Kicks:</b> stop the needle in the green.</li>
-            <li><b>Defense:</b> choose a scheme. Blitzing gets sacks but gives up big plays.</li>
-            <li><b>Adaptive difficulty</b> (Settings): the AI plays between Hard and Impossible, studies your play calls and favourite targets, counters them, and copies your style on offense.</li>
+            <li><b>Defense:</b> pick a call, then tap the defender you want (or press <kbd>Q</kbd>) and snap. Chase the ball with arrows or a finger. <kbd>Space</kbd> or a double tap dives at the ball carrier or sheds a block. You can also sim a drive.</li>
+            <li><b>Difficulty</b> (Settings): <b>Adaptive</b> plays between Hard and Impossible. It studies your play calls and favourite targets, counters them, copies your style on offense, and climbs or eases back with how well you play. <b>Impossible</b>: you will almost never win.</li>
+            <li><b>X-Factors:</b> every player rated 80 or higher has one from his playstyle. After a few big plays he catches fire: a flame over his helmet, +15 to his key ratings and his X-Factor turns on for 6 snaps, or until a bad play cools him off.</li>
+            <li><b>Speedsters:</b> the fastest backs and receivers have Track Star and Breakaway speed, and the 80+ ones get the Afterburner X-Factor.</li>
+            <li><b>2 players:</b> two people, one device. Whoever has the ball runs the offense. The defense picks a call in secret first. On a keyboard the defense can also steer a defender: Player 1 uses <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, <kbd>Space</kbd>, <kbd>Q</kbd> and throws with <kbd>1</kbd>–<kbd>5</kbd>. Player 2 uses the arrows, <kbd>Enter</kbd>, <kbd>.</kbd> and throws with <kbd>6</kbd>–<kbd>0</kbd>.</li>
+            <li><b>Career:</b> create your own player, get drafted and build him from rookie to legend over as many seasons as you like.</li>
+            <li><b>Upgrades and trades:</b> players earn XP and skill points every game. Spend them in the Upgrades tab. Make trades with any team in the Trades tab during the regular season.</li>
           </ul>
         </div>
       </div>
@@ -49,6 +58,13 @@
         <div id="call-scout" class="scout" hidden></div>
         <div id="call-plays" class="plays"></div>
         <div id="call-sp" class="sp"></div>
+      </div>
+
+      <div id="ov-dcall" class="ov ov-call ov-dcall" hidden>
+        <div class="call-top"><b id="dcall-sit"></b><span id="dcall-last" class="last"></span></div>
+        <div id="dcall-scout" class="scout" hidden></div>
+        <div id="dcall-plays" class="plays dplays"></div>
+        <div id="dcall-sp" class="sp"></div>
       </div>
 
       <div id="ov-def" class="ov ov-def" hidden>
@@ -63,7 +79,7 @@
     </div>
     <p class="rotate">Turn your phone sideways for a bigger field.</p>
     <div class="help-row"><button id="btn-quit" class="btn xs ghost" data-act="home">Menu</button>
-      <p class="help">Snap: <kbd>Space</kbd> · Throw: <kbd>1</kbd>–<kbd>5</kbd> or tap a receiver · Move: arrows or <kbd>WASD</kbd> · Juke: <kbd>Space</kbd> · Plays: <kbd>1</kbd>–<kbd>0</kbd></p></div>
+      <p class="help" id="help">Snap: <kbd>Space</kbd> · Throw: <kbd>1</kbd>–<kbd>5</kbd> or tap a receiver · Move: arrows or <kbd>WASD</kbd> · Juke: <kbd>Space</kbd> · Plays: <kbd>1</kbd>–<kbd>0</kbd></p></div>
   </div>
 </section>
 
@@ -74,6 +90,20 @@
   </div>
 </section>
 
+<section id="scr-vs" class="screen" hidden>
+  <div class="wrap">
+    <header class="page-h"><button class="btn xs ghost" data-act="home">← Menu</button><h1>2 players</h1><p>Two people, one device. Each of you picks a team, then kick off.</p></header>
+    <div id="vs-body"></div>
+  </div>
+</section>
+
+<section id="scr-career" class="screen" hidden>
+  <div class="wrap">
+    <header class="page-h"><button class="btn xs ghost" data-act="home">← Menu</button><h1 id="cr-h">Create your player</h1><p id="cr-sub">Build a rookie, get drafted, and play his career one season at a time.</p></header>
+    <div id="cr-body"></div>
+  </div>
+</section>
+
 <section id="scr-hub" class="screen" hidden>
   <header id="hub-head" class="hub-head">
     <div class="wrap hh">
@@ -81,8 +111,8 @@
       <div id="hub-rt" class="hh-rt"></div>
     </div>
     <nav class="wrap tabs" id="hub-tabs" aria-label="Team menu">
-      <button data-tab="game">Game day</button><button data-tab="roster">Roster</button><button data-tab="standings">Standings</button>
-      <button data-tab="schedule">Schedule</button><button data-tab="league">Players</button><button data-tab="settings">Settings</button>
+      <button data-tab="career" id="tab-career" hidden>My career</button><button data-tab="game">Game day</button><button data-tab="roster">Roster</button><button data-tab="standings">Standings</button>
+      <button data-tab="schedule">Schedule</button><button data-tab="upgrades">Upgrades</button><button data-tab="trades">Trades</button><button data-tab="league">Players</button><button data-tab="settings">Settings</button>
       <button class="ghost-tab" data-act="home">Menu</button>
     </nav>
   </header>
@@ -97,6 +127,7 @@
 </div>
 
 <script src="js/core.js"></script>
+<script src="js/ratings.js"></script>
 <script src="js/league.js"></script>
 <script src="js/field.js"></script>
 <script src="js/coach.js"></script>

@@ -2,7 +2,8 @@
    It keeps a scouting report (play calls by situation, favourite targets, throw depth and side, time to throw,
    scrambles, jukes, fourth-down and two-point habits, defensive calls), counters it when the user has the ball,
    copies the user's style when it has the ball, and slides every difficulty knob from Hard (level 0) to
-   Impossible (level 1) to match how well the user is playing. */
+   Impossible (level 1) to match how well the user is playing: the field engine's knobs, the simulated drives,
+   the kick meter, all-game X-Factor fires, trades, onside kicks and simmed games. */
 'use strict';
 
 const Coach = (() => {
@@ -12,13 +13,25 @@ const Coach = (() => {
   const SIT = { first: 'on 1st down', short: 'in short yardage', mid: 'at medium distance', long: 'in long yardage', red: 'in the red zone' };
   const cap = t => t[0].toUpperCase() + t.slice(1);
   // Expected yards for each play against man / cover 2 / cover 3 / blitz on Hard, measured with this engine
-  // (the blitz column is set by hand for a quick-throwing QB). The defense starts here, then learns from the
-  // user's own results.
+  // (the average of a quick-throwing autopilot QB and one that holds the ball for 1.9 seconds; against the
+  // blitz, three parts quick to one part holding). The defense starts here, then learns from the user's own results.
   const PRIOR = {
-    slants: [8.3, 11.1, 6.1, 7.0], curl: [3.8, 3.7, 4.1, 2.5], mesh: [4.8, 8.8, 8.1, 3.0], smash: [9.6, 10.2, 10.8, 2.5],
-    verts: [6.3, 8.9, 12.5, 1.5], pa: [4.7, 3.9, 6.4, 3.5], screen: [4.1, 3.6, 0.7, 7.5], zone: [3.9, 7.3, 4.8, 3.0],
-    stretch: [3.6, 4.5, 2.8, 1.0], draw: [0.0, 2.5, 1.9, 4.5],
+    slants: [8.3, 12.7, 5.7, 3.0], curl: [3.0, 4.3, 4.9, 0.5], mesh: [10.4, 9.6, 7.4, 5.7], smash: [7.9, 10.1, 10.1, 6.2],
+    verts: [9.7, 10.9, 9.9, 7.4], pa: [9.6, 6.0, 5.2, 7.8], screen: [4.0, 1.6, 0.8, 5.6], zone: [5.7, 8.4, 4.4, 6.3],
+    stretch: [2.9, 4.8, 2.7, -0.1], draw: [0.2, 2.1, 1.7, 1.1],
   };
+
+  /* How far toward Impossible the difficulty knobs sit at a given AI level. Impossible is far harder than Hard,
+     so the curve keeps the low and middle levels closer to Hard and saves the steep part for the top. */
+  const CURVE = 2.5;
+  const share = L => Math.pow(U.clamp(L, 0, 1), CURVE);
+  /* the field engine's knobs (field.js BAL): userD for snaps where the user defends */
+  function bal(L, userD) {
+    const a = BAL[userD ? 'd_hard' : 'hard'], b = BAL[userD ? 'd_impossible' : 'impossible'], h = share(L), o = {};
+    for (const k of Object.keys(a)) o[k] = a[k] + (b[k] - a[k]) * h;
+    return o;
+  }
+  const lerp = (a, b, L) => a + (b - a) * share(L);
 
   const blank = () => ({ v: 1, level: 0.5, n: 0, sit: {}, all: {}, res: {}, tgt: {}, depth: [0, 0, 0], side: [0, 0],
     hold: 2.3, scr: 0.05, juke: [0, 0], fourth: [0, 0], two: [0, 0], dc: {} });
@@ -81,7 +94,7 @@ const Coach = (() => {
       box: U.clamp((dc.P.pRun - 0.35) * 2, 0, 1) * k,
       spy: A.scr > 0.16 && dc.call !== 'blitz',
       rush: 1 - U.clamp((A.hold - 2.4) * 0.12, 0, 0.16) * k,
-      juke: Math.min(0.72, diffK('adaptive', h).juke + Math.min(0.14, 0.035 * A.juke[1])),
+      juke: Math.min(0.72, 0.42 + 0.16 * h + Math.min(0.14, 0.035 * A.juke[1])),
     };
   }
 
@@ -136,13 +149,30 @@ const Coach = (() => {
     const f = c => ((A.dc[c] || 0) + 0.5) / tot;
     const [sh, md, dp] = A.depth;
     return {
-      dk: diffK('adaptive', h).opp,
+      dk: lerp(4, 45, h), imp: share(h), // Hard's rating edge is +4, Impossible's +45 (league.js oppPlay)
       pass: 1 - P.pRun, passW: 0.65 * Math.min(1, P.seen / 5),
       prep: (0.3 * (f('runstop') - 0.25) - 0.2 * (f('prevent') - 0.25)) * (0.5 + 0.5 * h),
       big: 0.85 + 0.6 * (dp + 0.5) / (sh + md + dp + 1.5),
       sackMul: 1 - 0.45 * Math.max(0, f('blitz') - 0.25) * (0.5 + 0.5 * h),
     };
   }
+
+  /* The AI's play when the user defends on the field: it copies the user's own calls for this situation (their
+     run/pass mix and favourite plays), and throws quick against a user who loves to blitz. qb: the AI's passer. */
+  function mirrorPlay(A, d, qb) {
+    const m = oppMods(A, d), P = predict(A, sitKey(d.down, d.togo, d.yl + 10));
+    const base = d.togo >= 8 ? 0.7 : d.togo <= 2 ? 0.35 : 0.55;
+    const passP = U.clamp(base + (m.pass - base) * m.passW + m.prep, 0.15, 0.9);
+    const run = Math.random() >= passP, w = m.passW, n = PLAYS.length;
+    const tot = Object.keys(DEF_CALLS).reduce((a, c) => a + (A.dc[c] || 0), 0) + 2, blitz = ((A.dc.blitz || 0) + 0.5) / tot;
+    const pool = PLAYS.filter(p => run ? p.type !== 'pass' && (p.type !== 'qbrun' || (qb?.a.MOB || 0) > 75) : p.type === 'pass');
+    return U.wpick(pool, p => ((1 - w) + w * n * P.probs[PLAYS.indexOf(p)]) * (p.id === 'slants' || p.id === 'screen' ? 1 + 2 * Math.max(0, blitz - 0.25) : 1));
+  }
+
+  /* Adaptive's share of Impossible's other edges */
+  const kick = L => ({ w: lerp(1, 0.6, L), s: lerp(1, 1.4, L) });  // your kick meter: green width, needle speed
+  const tradeK = L => lerp(1.25, 1.6, L);                          // value the CPU wants back in a trade
+  const onside = L => lerp(0.13, 0.01, L);                         // your onside kick recovery chance
 
   /* One line for the play-call screen: what the defense expects from the user here. st: the user's starters. */
   function report(A, ctx, st) {
@@ -169,5 +199,6 @@ const Coach = (() => {
     return `They call it like you: ${Math.round(100 * (1 - P.pRun))}% passes ${SIT[sk]}${goRate(A) > 0.5 ? ', and they go for it on 4th' : ''}.`;
   }
 
-  return { blank, sitKey, predict, callDefense, hints, noteOffense, noteDrive, noteMargin, note4th, noteTwo, noteDcall, goRate, twoRate, oppMods, report, mirrorNote, PRIOR };
+  return { blank, sitKey, predict, callDefense, hints, noteOffense, noteDrive, noteMargin, note4th, noteTwo, noteDcall, goRate, twoRate, oppMods, mirrorPlay, report, mirrorNote,
+    share, bal, kick, tradeK, onside, PRIOR, CURVE };
 })();

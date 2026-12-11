@@ -38,28 +38,49 @@ const FORMS = {
 
 const DCALLS = ['man', 'cover2', 'cover3', 'blitz'];
 
-/* Difficulty knobs. react: defender reaction time offset (s); spd: defender speed; block: pass-block hold time;
-   scatter: throw inaccuracy; intK: interception and contested-catch edge; tkl: tackle chance; opp: simulated
-   opponent drives; juke: tackle chance kept against a juke. Adaptive slides each one from Hard to Impossible. */
-const DIFFK = {
-  easy: { react: 0.12, spd: 0.94, block: 1.2, scatter: 0.8, intK: -0.07, tkl: -0.1, opp: -4, juke: 0.42 },
-  normal: { react: 0, spd: 1, block: 1, scatter: 1, intK: 0, tkl: 0, opp: 0, juke: 0.42 },
-  hard: { react: -0.06, spd: 1.03, block: 0.88, scatter: 1.1, intK: 0.05, tkl: 0.06, opp: 4, juke: 0.42 },
-  impossible: { react: -0.15, spd: 1.09, block: 0.68, scatter: 1.35, intK: 0.12, tkl: 0.14, opp: 11, juke: 0.58 },
+const pk = (e, id) => !!(e && e.p && R.has(e.p, id));   // perk (always on)
+const fx = (e, k) => (e && e.p ? R.fx(e.p, k) : 0);     // X-Factor strength while on fire, 0 otherwise
+const at = (e, k, d = 60) => (e && e.p && e.p.a[k] != null ? e.p.a[k] : d);
+
+/* difficulty: how the defense plays. Plain keys when you have the ball, d_ keys when you are on defense
+   (the CPU offense then faces a tougher defense so drives look like real football). react: added reaction time,
+   spd: defender speed, blk: how long blocks hold, acc: throw spread, tkl: added tackle chance, int: interception
+   and contested-catch edge, tmin: the lowest tackle chance. Adaptive slides every knob from Hard toward Impossible
+   (Coach.bal) and hands the engine the result as lineup option B. */
+const BAL = {
+  easy: { react: 0.12, spd: 0.94, blk: 1.2, acc: 0.8, tkl: -0.1, int: -0.07, tmin: 0.3 },
+  normal: { react: 0, spd: 1, blk: 1, acc: 1, tkl: 0, int: 0, tmin: 0.3 },
+  hard: { react: -0.06, spd: 1.03, blk: 0.88, acc: 1.1, tkl: 0.06, int: 0.05, tmin: 0.3 },
+  d_easy: { react: -0.15, spd: 1.08, blk: 0.75, acc: 1.3, tkl: 0.15, int: 0, tmin: 0.3 },
+  d_normal: { react: -0.11, spd: 1.06, blk: 0.8, acc: 1.24, tkl: 0.11, int: 0, tmin: 0.3 },
+  d_hard: { react: -0.06, spd: 1.03, blk: 0.88, acc: 1.1, tkl: 0.06, int: 0, tmin: 0.3 },
+  // Impossible: defenders jump every route, outrun everyone, blow up blocks and rarely miss; your throws spray.
+  impossible: { react: -0.22, spd: 1.1, blk: 0.55, acc: 1.45, tkl: 0.22, int: 0.06, tmin: 0.3 },
+  // ...and when you defend, your players are a step slow, can't get off blocks and miss tackles; the CPU passer rarely misses.
+  d_impossible: { react: 0.12, spd: 0.97, blk: 1.45, acc: 0.65, tkl: -0.2, int: -0.4, tmin: 0.15 },
+  // _max: Impossible's top gear, used whenever you get ahead (or are tied in the 4th quarter or overtime)
+  impossible_max: { react: -0.3, spd: 1.2, blk: 0.4, acc: 1.9, tkl: 0.35, int: 0.3, tmin: 0.3 },
+  d_impossible_max: { react: 0.3, spd: 0.84, blk: 1.9, acc: 0.45, tkl: -0.35, int: -0.5, tmin: 0.1 },
 };
-function diffK(diff, heat = 0) {
-  if (diff !== 'adaptive') return DIFFK[diff] || DIFFK.normal;
-  const a = DIFFK.hard, b = DIFFK.impossible, h = U.clamp(heat, 0, 1), o = {};
-  for (const k of Object.keys(a)) o[k] = a[k] + (b[k] - a[k]) * h;
-  return o;
-}
+
+/* 2-player keyboard: each player keeps his own keys whichever side of the ball he is on */
+const PKEYS = {
+  p1: { u: 'KeyW', d: 'KeyS', l: 'KeyA', r: 'KeyD', act: ['Space'], sw: ['KeyQ', 'KeyE'], thr: ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'] },
+  p2: { u: 'ArrowUp', d: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', act: ['Enter', 'NumpadEnter', 'Slash', 'ShiftRight'], sw: ['Period', 'Quote'],
+    thr: ['Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'], thr2: ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5'] },
+};
+const PKEY_OF = {};
+for (const [who, K] of Object.entries(PKEYS)) for (const c of [K.u, K.d, K.l, K.r, ...K.act, ...K.sw, ...K.thr, ...(K.thr2 || [])]) PKEY_OF[c] = who;
 
 function mkEnt(p, side, role, x, y, kit) {
   const a = p ? p.a : {};
-  const spd = a.SPD || 60, agi = a.AGI || 60;
+  const spd = a.SPD || 60, acl = a.ACL || a.AGI || 60;
+  const track = p && R.has(p, 'track') ? 1 : 0;
+  const sp = p ? Math.max(1, R.fx(p, 'speed')) : 1, accel = p ? Math.max(1, R.fx(p, 'accel')) : 1;
   return {
     p, side, role, x, y, vx: 0, vy: 0, kit,
-    max: 4.7 + (spd - 40) / 59 * 3.3, acc: 13 + agi / 9,
+    max: (4.7 + (spd - 40) / 59 * 3.3) * sp * (track ? 1.03 : 1), acc: (13 + acl / 9) * accel * (track ? 1.15 : 1),
+    lunge: 0, lungeCD: 0,
     route: null, ri: 0, zone: null, man: null, st: 'idle', eng: null, blockT: 0, freed: false, stun: 0,
     juke: 0, jukeCD: 0, tkCD: 0, react: 0, slow: 0, anim: Math.random() * 4, face: side === 'O' ? 1 : -1,
     perc: { x, y, vx: 0, vy: 0 }, blockedOnce: false, label: 0, down: 0,
@@ -74,9 +95,9 @@ class Field {
     this.ents = []; this.ball = null; this.phase = 'idle'; this.camX = 40; this.t = 0;
     this.keys = {}; this.ptr = null; this.pops = []; this.parts = []; this.shake = 0; this.flash = 0;
     this.home = null; this.away = null; this.los = 35; this.fdX = 45; this.by = MIDY;
-    this.diff = 'normal'; this.auto = false; this.onResult = null; this.onTick = null; this.onSnap = null;
+    this.diff = 'normal'; this.bal = 'normal'; this.B = BAL.normal; this.adapt = null; this.userD = false; this.auto = false; this.onResult = null; this.onTick = null; this.onSnap = null;
     this.kick = null; this.mirror = false; this.banner = null; this.headless = !cv;
-    this.dk = DIFFK.normal; this.adapt = null;
+    this.pvp = null; this.dctrl = null; this.codes = {}; this.star = null;
     if (cv) {
       this.bindInput();
       this.last = performance.now();
@@ -104,12 +125,16 @@ class Field {
   lineup(o) {
     this.o = o; this.los = o.los; this.fdX = o.fdX ?? o.los + 10; this.mirror = !!o.mirror;
     this.by = o.by ?? MIDY; this.play = o.play; this.diff = o.diff || this.diff;
-    this.dk = o.dk || diffK(this.diff); this.adapt = o.adapt || null;
+    // when the user plays defense, "easy" should favour the defense: swap the engine's balance tables
+    this.userD = !!o.userD; this.bal = (this.userD ? 'd_' : '') + (BAL[this.diff] ? this.diff : 'normal');
+    this.B = o.B || BAL[this.bal] || BAL.normal; this.adapt = o.adapt || null; // Adaptive: knobs and scouting hints
     this.throwInfo = null; this.scrambled = false; this.jukeN = 0; this.jukeWins = 0;
+    this.pvp = o.pvp || null; this.dctrl = null; // 2 players: pvp = { o: 'p1'|'p2', d: 'p1'|'p2', live: second player steers a defender }
+    this.presSet = new Set();
     this.ents = []; this.pops = []; this.parts = []; this.result = null; this.t = 0; this.kick = null; this.banner = null;
     this.phase = 'pre'; this.thrown = false; this.handed = false; this.runRead = false; this.caught = false;
     this.ctrl = null; this.passOK = false; this.dcall = o.dcall || 'man'; this.pressure = 0;
-    this.catcher = this.intBy = this.tackler = this.pdBy = this.pass = this.target = this.fumbleBy = null;
+    this.catcher = this.intBy = this.tackler = this.pdBy = this.pass = this.target = this.fumbleBy = this.dropped = null;
     this.assists = []; this.fumbleLost = false; this.autoT = null; this.userSteered = false; this.paT = 0; this.down = o.down || 0;
     const by = this.by, los = this.los, fl = o.flip ? -1 : 1;
     const play = o.play, F = FORMS[play.form];
@@ -151,7 +176,14 @@ class Field {
     this.ball.x = los; this.ball.y = by; this.ball.h = null; this.ball.st = 'snap';
     this.camX = U.clamp(this.mirror ? 111 - los : los + 9, HALF_W - 6, 126 - HALF_W);
     if (o.user && !this.auto) this.ctrl = null;
+    if (this.userD) {
+      const ds = this.defOrder();
+      this.ctrl = ds[U.clamp(o.ctrlIdx ?? 0, 0, ds.length - 1)] || ds[0];
+    }
+    if (this.pvp && this.pvp.live) { const ds = this.defOrder(); this.dctrl = ds[U.clamp(o.ctrlIdx ?? 0, 0, ds.length - 1)] || ds[0]; }
   }
+  /* defenders in the order the switch button cycles through them before the snap */
+  defOrder() { return [...this.LB, ...this.S, ...this.CB, ...this.DL]; }
 
   assignDefense() {
     const los = this.los, by = this.by, c = this.dcall, X = this.X, Z = this.Z, SL = this.SL, TE = this.TE, RB = this.RB;
@@ -175,10 +207,27 @@ class Field {
       zone(CB3, 6, SL.y < by ? 12 : FLD_H - 12, 7); zone(LB1, 6, by - 4, 6); zone(LB2, 6, by + 4, 6);
     }
     if (this.o.prevent) for (const d of [...this.CB, ...this.S, ...this.LB]) if (d.zone) { d.zone.x += 5; d.zone.r += 2; }
-    const lo = this.diff === 'adaptive' ? 0.08 : 0.12;
+    if (this.o.stack) { // stack the box: linebackers and a safety creep up to stop the run
+      for (const d of this.LB) if (d.zone) { d.zone.x = los + 3; d.zone.r = 5; }
+      const s2 = this.S[1]; if (s2.zone && !s2.zone.deep) { s2.zone.x = los + 5; s2.zone.r = 5; }
+      for (const d of [...this.LB, this.S[1]]) { d.x = Math.min(d.x, los + 4); }
+    }
+    const B = this.B, dk = B.react;
     for (const d of this.ents) if (d.side === 'D') {
-      d.react = U.clamp(0.42 - ((d.p?.a.COV || d.p?.a.TKL || 60) - 40) / 240 + this.dk.react, lo, 0.6);
-      d.max *= this.dk.spd;
+      const skill = d.st === 'man' ? at(d, 'MCV', at(d, 'COV')) : d.st === 'zone' ? at(d, 'ZCV', at(d, 'COV')) : at(d, 'PRC', at(d, 'TKL'));
+      let r = 0.42 - (skill - 40) / 240 + dk;
+      if (pk(d, 'film')) r *= 0.85;
+      if (d.st === 'man') {
+        if (pk(d, 'blanket')) r *= 0.75;
+        r *= 1 - 0.6 * Math.min(1, fx(d, 'lock'));
+        if (pk(d.man, 'sharp')) r += 0.08;
+        r += 0.25 * fx(d.man, 'sep');
+      }
+      const zf = fx(d, 'zone');
+      if (d.st === 'zone' && zf) { r *= 1 - 0.5 * Math.min(1, zf); d.zone.r *= 1 + 0.35 * zf; }
+      if (this.o.stack && (d.role === 'LB' || d.role === 'S')) r *= 0.85;
+      d.react = U.clamp(r, 0.06, 0.75);
+      d.max *= B.spd;
     }
     if (this.adapt) this.applyScouting(this.adapt);
   }
@@ -234,6 +283,12 @@ class Field {
       this.RB.lane = lane.map(([dx, dy]) => [los + dx, U.clamp(this.by + dy * fl, 2, FLD_H - 2)]); this.RB.ri = 0;
     }
     if (play.type === 'qbrun') qb.drawT = 0.75;
+    // press coverage: a strong jam slows the receiver's release
+    for (const d of this.CB.concat(this.S)) if (d.st === 'man' && d.man && d.x - this.los < 2.5) {
+      const edge = at(d, 'PRE', 60) - at(d.man, 'RLS', at(d.man, 'RTE', 65));
+      if (edge > 8 || pk(d, 'blanket')) { d.man.slow = 0.35 + Math.max(0, edge) / 100; }
+    }
+    this.smokeUsed = false;
     this.setupBlocks();
     if (this.adapt?.read) this.pop(los + 5, this.by - 5, 'THEY READ IT!', '#ff6a5a');
     if (this.onSnap) this.onSnap();
@@ -265,12 +320,25 @@ class Field {
   }
 
   engage(b, r, pass) {
-    const blk = b.p?.a.BLK || (b.role === 'RB' ? (b.p?.a.STR || 55) - 5 : b.p?.a.STR || 60);
-    const att = pass ? (r.p?.a.PRS || 55) : (r.p?.a.TKL || 55) * 0.6 + (r.p?.a.STR || 60) * 0.4;
+    const blk0 = b.p?.a.BLK || (b.role === 'RB' ? (b.p?.a.STR || 55) - 5 : b.p?.a.STR || 60);
+    const blk = pass ? at(b, 'PBK', blk0) : at(b, 'RBK', blk0);
+    const att = pass ? at(r, 'PRS', 55) * 0.5 + Math.max(at(r, 'PWM', 55), at(r, 'FNM', 55)) * 0.5 : at(r, 'BSH', at(r, 'TKL', 55) * 0.6 + at(r, 'STR', 60) * 0.4);
     const base = pass ? 3.3 : 2.0;
-    const dk = this.dk.block * (pass && this.adapt?.rush || 1);
-    r.blockT = U.clamp(base * Math.pow(blk / Math.max(30, att), pass ? 1.6 : 2) * U.rnd(0.55, 1.35) * dk, 0.5, 6.5);
-    r.push = U.clamp(0.35 + (att - blk) / 90, 0.08, 1.1);
+    const dk = this.B.blk * (pass && this.adapt?.rush || 1);
+    let mult = 1;
+    const wr = Math.min(1.2, fx(r, 'wreck'));
+    if (pass) {
+      if (pk(b, 'anchor')) mult *= 1.2;
+      if (pk(this.QB, 'poise')) mult *= 1.12;
+      if (pk(r, 'swim')) mult *= 0.82;
+      mult *= (1 - 0.55 * wr) * (1 + 1.5 * fx(b, 'wall'));
+    } else {
+      if (pk(b, 'grader')) mult *= 1.2;
+      if (pk(r, 'shed')) mult *= 0.7;
+      mult *= (1 - 0.4 * wr) * (1 - 0.7 * Math.min(1, fx(r, 'shed'))) * (1 + fx(b, 'drive') + 0.5 * fx(b, 'wall'));
+    }
+    r.blockT = U.clamp(base * Math.pow(blk / Math.max(30, att), pass ? 1.6 : 2) * U.rnd(0.55, 1.35) * dk * mult, 0.2, 10);
+    r.push = U.clamp(0.35 + (att - blk) / 90 + (pk(r, 'bull') ? 0.3 : 0) + 0.5 * fx(r, 'push'), 0.08, 1.8);
     r.eng = b; b.eng = r; b.st = 'engaged';
     if (b.role === 'RB' || b.role === 'TE') r.blockT *= 0.55;
   }
@@ -281,35 +349,50 @@ class Field {
       const k = e.key.toLowerCase();
       if (e.target && /input|select|textarea/i.test(e.target.tagName)) return;
       if (!this.active()) return;
+      if (this.pvp && this.pvp.live) { this.pvpKey(e); return; }
       this.keys[k] = true;
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
-      if (this.phase === 'pre' && (k === ' ' || k === 'enter') && this.o?.user) { e.preventDefault(); this.snap(); return; }
+      if (this.userD && (k === 'q' || k === 'e' || k === 'tab')) { e.preventDefault(); this.switchD(); return; }
+      if (this.phase === 'pre' && (k === ' ' || k === 'enter') && (this.o?.user || this.userD)) { e.preventDefault(); this.snap(); return; }
       if (this.phase === 'kick' && (k === ' ' || k === 'enter')) { e.preventDefault(); this.stopKick(); return; }
       if (this.phase === 'live') {
         if (/^[1-5]$/.test(k) && this.o?.user && !this.auto) { const r = this.rcv.find(x => x.label === +k); if (r) this.throwAt(r); }
-        if (k === ' ' || k === 'shift' || k === 'j') this.doJuke(this.ctrl);
+        if (k === ' ' || k === 'shift' || k === 'j') { if (this.userD) this.dAction(); else this.doJuke(this.ctrl); }
       }
     };
     window.addEventListener('keydown', down);
-    window.addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; });
-    window.addEventListener('blur', () => { this.keys = {}; });
+    window.addEventListener('keyup', e => { this.keys[e.key.toLowerCase()] = false; this.codes[e.code] = false; });
+    window.addEventListener('blur', () => { this.keys = {}; this.codes = {}; });
     const pos = e => { const r = this.cv.getBoundingClientRect(); return { px: (e.clientX - r.left) * FW / r.width, py: (e.clientY - r.top) * FH / r.height }; };
     this.cv.addEventListener('pointerdown', e => {
       if (!this.active()) return;
       e.preventDefault(); SFX.unlock();
-      const p = pos(e); const f = this.toField(p.px, p.py);
+      const p = pos(e); const f = this.toField(p.px, p.py); f.x = this.mx(f.x);
       try { this.cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      if (this.phase === 'pre' && this.userD) { // tap a defender to take him, tap grass to snap
+        const d = this.nearestD(f.x, f.y, 2.6);
+        if (d && d !== this.ctrl) { this.ctrl = d; SFX.click(); return; }
+        this.snap(); return;
+      }
       if (this.phase === 'pre' && this.o?.user) { this.snap(); return; }
       if (this.phase === 'kick') { this.stopKick(); return; }
       if (this.phase !== 'live') return;
       const now = performance.now();
+      if (this.userD) {
+        const d = this.nearestD(f.x, f.y, 1.4);
+        if (d && d !== this.ctrl && !(this.ball.h && this.ball.h.side === 'D')) { this.ctrl = d; SFX.click(); }
+        else if (this.ptrLastTap && now - this.ptrLastTap < 280) this.dAction();
+        this.ptrLastTap = now;
+        this.ptr = { ...f, ...p, mode: 'move', id: e.pointerId };
+        return;
+      }
       const nearQB = this.ctrl === this.QB && U.dist(f.x, f.y, this.QB.x, this.QB.y) < 3.2;
       const mode = this.passOK && this.ctrl === this.QB && !nearQB ? 'aim' : 'move';
       if (mode === 'move' && this.ptrLastTap && now - this.ptrLastTap < 280) this.doJuke(this.ctrl);
       this.ptrLastTap = now;
       this.ptr = { ...f, ...p, mode, id: e.pointerId };
     });
-    this.cv.addEventListener('pointermove', e => { if (!this.ptr) return; const p = pos(e); Object.assign(this.ptr, p, this.toField(p.px, p.py)); });
+    this.cv.addEventListener('pointermove', e => { if (!this.ptr) return; const p = pos(e); const f = this.toField(p.px, p.py); f.x = this.mx(f.x); Object.assign(this.ptr, p, f); });
     const up = e => {
       if (!this.ptr) return;
       const p = this.ptr; this.ptr = null;
@@ -322,14 +405,50 @@ class Field {
     this.cv.addEventListener('pointercancel', () => { this.ptr = null; });
   }
   active() { return this.phase === 'pre' || this.phase === 'live' || this.phase === 'kick'; }
+  /* 2 players on one keyboard: P1 = WASD, Space, Q, 1-5. P2 = arrows, Enter (or right Shift or /), period, 6-0 or numpad 1-5 */
+  pvpKey(e) {
+    const c = e.code, who = PKEY_OF[c]; if (!who) return;
+    e.preventDefault(); this.codes[c] = true;
+    if (e.repeat) return;
+    const K = PKEYS[who], isO = who === this.pvp.o, isD = who === this.pvp.d;
+    if (K.act.includes(c)) {
+      if (this.phase === 'kick') return this.stopKick();
+      if (this.phase === 'pre' && isO) return this.snap();
+      if (this.phase === 'live') { if (isO) this.doJuke(this.ctrl); else if (isD) this.dAction(this.dctrl); }
+      return;
+    }
+    if (K.sw.includes(c) && isD) return this.switchD(true);
+    if (this.phase === 'live' && isO && this.o?.user) {
+      let i = K.thr.indexOf(c); if (i < 0 && K.thr2) i = K.thr2.indexOf(c);
+      if (i >= 0) { const r = this.rcv.find(x => x.label === i + 1); if (r) this.throwAt(r); }
+    }
+  }
+  /* the number a player presses to throw to receiver n (P2 uses 6-0) */
+  rcvKey(n) { return this.pvp && this.pvp.live && this.pvp.o === 'p2' ? String((n + 5) % 10) : String(n); }
   aimTarget(x, y) {
     let best = null, bd = 4.2;
     for (const r of this.rcv) { if (r.st !== 'route' && r.st !== 'protect' && r.st !== 'free') continue; const d = U.dist(x, y, r.x, r.y); if (d < bd) { bd = d; best = r; } }
     return best;
   }
-  inputVec() {
+  nearestD(x, y, r) {
+    let best = null, bd = r;
+    for (const d of this.ents) if (d.side === 'D') { const dd = U.dist(d.x, d.y, x, y); if (dd < bd) { bd = dd; best = d; } }
+    return best;
+  }
+  inputVec(side = 'O') {
+    if (this.pvp && this.pvp.live) {
+      const K = PKEYS[side === 'D' ? this.pvp.d : this.pvp.o], c = this.codes;
+      let ix = (c[K.r] ? 1 : 0) - (c[K.l] ? 1 : 0), iy = (c[K.d] ? 1 : 0) - (c[K.u] ? 1 : 0);
+      if (this.mirror) ix = -ix;
+      if (side === 'O' && this.ptr && this.ptr.mode === 'move' && this.ctrl) {
+        const dx = this.ptr.x - this.ctrl.x, dy = this.ptr.y - this.ctrl.y, d = Math.hypot(dx, dy);
+        if (d > 0.6) { ix = dx / d; iy = dy / d; }
+      }
+      return { ix, iy, any: ix !== 0 || iy !== 0 };
+    }
     const k = this.keys;
     let ix = (k.arrowright || k.d ? 1 : 0) - (k.arrowleft || k.a ? 1 : 0);
+    if (this.mirror) ix = -ix; // the screen is flipped when the other team has the ball
     let iy = (k.arrowdown || k.s ? 1 : 0) - (k.arrowup || k.w ? 1 : 0);
     if (this.ptr && this.ptr.mode === 'move' && this.ctrl) {
       const dx = this.ptr.x - this.ctrl.x, dy = this.ptr.y - this.ctrl.y, d = Math.hypot(dx, dy);
@@ -339,11 +458,42 @@ class Field {
   }
 
   /* ------------------------------------------------------------ actions */
+  /* defense button: dive at the ball carrier, shed a block, or juke on an interception return */
+  dAction(who) {
+    const e = who || this.ctrl; if (!e || this.phase !== 'live') return;
+    if (this.ball.h === e) { this.doJuke(e); return; }
+    if (e.eng) { e.blockT -= U.rnd(0.3, 0.6); this.pop(e.x, e.y - 1, 'SHED', '#9ff'); SFX.juke(); return; }
+    if (e.lungeCD > 0) return;
+    e.lunge = 0.42; e.lungeCD = 1.1; SFX.juke(); this.pop(e.x, e.y, 'DIVE', '#ffd21f');
+    const b = this.ball, tg = b.st === 'air' ? { x: b.tx, y: b.ty } : b.h || this.QB;
+    const dx = tg.x - e.x, dy = tg.y - e.y, d = Math.hypot(dx, dy) || 1;
+    e.vx += dx / d * 3; e.vy += dy / d * 3;
+  }
+  /* defense: before the snap cycle through the defense; during the play jump to whoever is closest to the ball */
+  switchD(p2) {
+    const key = p2 ? 'dctrl' : 'ctrl';
+    if (!(p2 ? this.pvp && this.pvp.live : this.userD) || !this.active()) return;
+    const ds = this.ents.filter(d => d.side === 'D');
+    if (this.phase === 'pre') { const order = this.defOrder(), i = order.indexOf(this[key]); this[key] = order[(i + 1) % order.length]; SFX.click(); return; }
+    if (this.ball.h && this.ball.h.side === 'D') return;
+    const b = this.ball, tx = b.st === 'air' ? b.tx : b.h ? b.h.x : b.x, ty = b.st === 'air' ? b.ty : b.h ? b.h.y : b.y;
+    let best = null, bd = 1e9;
+    for (const d of ds) { if (d === this[key]) continue; const dd = U.dist(d.x, d.y, tx, ty); if (dd < bd) { bd = dd; best = d; } }
+    if (best) { this[key] = best; SFX.click(); }
+  }
+  ctrlIndex() { return Math.max(0, this.defOrder().indexOf(this.pvp && this.pvp.live ? this.dctrl : this.ctrl)); }
+  userDefMove(e, dt) {
+    const v = this.inputVec(this.pvp ? 'D' : 'O'); if (!v.any) return false;
+    this.moveTo(e, e.x + v.ix * 4, e.y + v.iy * 4, dt, 1, false);
+    return true;
+  }
+
   doJuke(e) {
     if (!e || e.jukeCD > 0 || this.phase !== 'live' || this.ball.h !== e) return;
-    const agi = e.p?.a.AGI || 60;
-    e.juke = 0.2 + agi / 1000; e.jukeCD = 1.3;
     if (e.side === 'O' && this.o?.user) this.jukeN++;
+    const agi = at(e, 'ELU', at(e, 'AGI'));
+    const jf = fx(e, 'juke');
+    e.juke = (0.2 + agi / 1000) * (pk(e, 'ankle') ? 1.4 : 1) * (1 + 0.5 * jf); e.jukeCD = jf ? 0.65 : 1.3;
     let nd = null, best = 99;
     for (const d of this.ents) if (d.side !== e.side && !d.stun) { const dd = U.dist(d.x, d.y, e.x, e.y); if (dd < best) { best = dd; nd = d; } }
     const dir = nd ? (e.y >= nd.y ? 1 : -1) : (Math.random() < 0.5 ? 1 : -1);
@@ -354,8 +504,9 @@ class Field {
   throwAt(r, tx, ty) {
     const qb = this.QB;
     if (!this.passOK || this.ball.h !== qb || this.thrown) return;
-    const arm = qb.p?.a.ARM || 65, acc = qb.p?.a.ACC || 65;
-    const v = 14.5 + (arm - 40) / 59 * 8.5;
+    const arm = at(qb, 'ARM', 65);
+    const laser = fx(qb, 'acc'), moon = fx(qb, 'deep');
+    const v = (14.5 + (arm - 40) / 59 * 8.5) * (laser ? 1.12 : moon ? 1.08 : 1);
     let T, ax, ay;
     if (r) {
       // lead the receiver along his route
@@ -364,19 +515,30 @@ class Field {
     } else { ax = tx; ay = ty; T = Math.max(0.3, U.dist(qb.x, qb.y, ax, ay) / v); }
     this.throwInfo = { tgtRole: r?.role || null, airX: ax - this.los, airY: ay - this.by, throwT: this.snapT };
     let dist = U.dist(qb.x, qb.y, ax, ay);
-    const maxD = 38 + arm * 0.28;
+    const maxD = 38 + arm * 0.28 + (moon ? 12 : 0);
     if (dist > maxD) { const k = maxD / dist; ax = qb.x + (ax - qb.x) * k; ay = qb.y + (ay - qb.y) * k; dist = maxD; T = dist / v; }
     const moving = Math.hypot(qb.vx, qb.vy) > 2;
     const pressured = this.pressure > 0;
-    const dk = this.dk.scatter;
-    const sd = (0.3 + Math.pow(dist / 28, 1.6)) * (1.55 - acc / 100 * 1.15) * (pressured ? 1.6 : 1) * (moving ? 1.25 : 1) * dk;
+    const dk = this.B.acc;
+    const acc = dist < 12 ? at(qb, 'SAC', at(qb, 'ACC', 65)) : dist < 25 ? at(qb, 'MAC', at(qb, 'ACC', 65)) : at(qb, 'DAC', at(qb, 'ACC', 65));
+    let pres = Math.max(1, 1 + (100 - at(qb, 'TUP', 60)) / 100 * 1.5); if (pk(qb, 'quick')) pres = 1 + (pres - 1) * 0.5;
+    let mov = Math.max(1, 1 + (100 - at(qb, 'TOR', 60)) / 100 * 0.6); if (pk(qb, 'runngun') || fx(qb, 'escape')) mov = 1;
+    let far = Math.pow(dist / 28, 1.6); if (dist > 20 && pk(qb, 'dime')) far *= 0.75; if (moon) far *= 0.6;
+    const sd = (0.3 + far) * (1.55 - acc / 100 * 1.15) * (pressured ? pres : 1) * (moving ? mov : 1) * dk * (laser ? 0.4 : 1);
     ax += U.gauss() * sd; ay += U.gauss() * sd;
     if (!r) r = this.aimTarget(ax, ay) || this.rcv.filter(x => x.st === 'route').sort((a, b) => U.dist(a.x, a.y, ax, ay) - U.dist(b.x, b.y, ax, ay))[0];
     if (r && !this.throwInfo.tgtRole) this.throwInfo.tgtRole = r.role;
     this.thrown = true; this.passOK = false;
     this.ball = { st: 'air', h: null, x: qb.x, y: qb.y, z: 2, fx: qb.x, fy: qb.y, tx: ax, ty: ay, t: 0, T, peak: U.clamp(dist * 0.14, 1.2, 9), tgt: r };
-    this.passFrom = qb.x; this.target = r; this.ctrl = null;
+    this.passFrom = qb.x; this.target = r; if (!this.userD) this.ctrl = null;
     if (r) { r.st = 'chase'; r.react = 0.08; }
+    // defense: hand the user the defender with the best shot at the ball
+    const dkey = this.userD ? 'ctrl' : this.pvp && this.pvp.live ? 'dctrl' : null;
+    if (dkey && this[dkey] && !this[dkey].eng) {
+      let best = null, bd = 1e9;
+      for (const d of this.ents) if (d.side === 'D' && !d.eng) { const dd = U.dist(d.x, d.y, ax, ay); if (dd < bd) { bd = dd; best = d; } }
+      if (best && best !== this[dkey] && U.dist(this[dkey].x, this[dkey].y, ax, ay) - bd > 4) this[dkey] = best;
+    }
     // defenders read the throw
     for (const d of this.ents) if (d.side === 'D' && !d.eng && !d.stun) {
       const dd = U.dist(d.x, d.y, ax, ay);
@@ -419,7 +581,7 @@ class Field {
     if (this.phase === 'post') {
       for (const e of this.ents) { e.vx *= 0.9; e.vy *= 0.9; e.x += e.vx * dt; e.y += e.vy * dt; e.stun = Math.max(0, e.stun - dt); }
       this.postT -= dt;
-      this.camFollow(dt, this.ball.x);
+      this.camFollow(dt, this.mx(this.ball.x));
       if (this.postT <= 0 && this.result) { const r = this.result; this.result = null; this.phase = 'done'; if (this.onResult) this.onResult(r); }
       return;
     }
@@ -428,12 +590,14 @@ class Field {
     const b = this.ball;
     // who does the user steer?
     if (this.o.user && !this.auto) this.ctrl = b.h && b.h.side === 'O' && !(this.play.type === 'run' && !this.handed) ? b.h : null;
+    if (this.userD && b.h && b.h.side === 'D' && b.h !== this.ctrl) this.ctrl = b.h; // you run back your own interception
+    if (this.dctrl && b.h && b.h.side === 'D' && b.h !== this.dctrl) this.dctrl = b.h;
     // pressure
     this.pressure = 0;
     for (const d of this.ents) if (d.side === 'D' && (d.freed || d.st === 'rush' && !d.eng) && U.dist(d.x, d.y, this.QB.x, this.QB.y) < 4) this.pressure = 1;
     for (const e of this.ents) {
       e.stun = Math.max(0, e.stun - dt); e.juke = Math.max(0, e.juke - dt); e.jukeCD = Math.max(0, e.jukeCD - dt);
-      e.tkCD = Math.max(0, e.tkCD - dt); e.slow = Math.max(0, e.slow - dt);
+      e.tkCD = Math.max(0, e.tkCD - dt); e.slow = Math.max(0, e.slow - dt); e.lunge = Math.max(0, e.lunge - dt); e.lungeCD = Math.max(0, e.lungeCD - dt);
       if (e.stun > 0) { e.vx *= 0.85; e.vy *= 0.85; e.x += e.vx * dt; e.y += e.vy * dt; continue; }
       if (e.side === 'O') this.thinkO(e, dt); else this.thinkD(e, dt);
     }
@@ -441,7 +605,7 @@ class Field {
     this.updateBall(dt);
     if (this.phase === 'live') this.checkCarrier(dt);
     const focus = b.st === 'air' ? b.x : b.h ? b.h.x + (b.h === this.QB && this.passOK ? 11 : b.h.side === 'D' ? -6 : 6) : this.los;
-    this.camFollow(dt, focus);
+    this.camFollow(dt, this.mx(focus));
   }
 
   camFollow(dt, x) {
@@ -451,7 +615,11 @@ class Field {
 
   moveTo(e, tx, ty, dt, f = 1, arrive = true) {
     let dx = tx - e.x, dy = ty - e.y; const d = Math.hypot(dx, dy);
-    let sp = e.max * f * (e.slow > 0 ? 0.72 : 1) * (e.juke > 0 ? 1.12 : 1);
+    let sp = e.max * f * (e.slow > 0 ? 0.72 : 1) * (e.juke > 0 ? 1.12 : 1) * (e.lunge > 0 ? 1.25 : 1);
+    if (e === this.ball?.h && e.side === 'O') {
+      if (e.x > this.los + 3 && pk(e, 'second')) sp *= 1.05;
+      if (pk(e, 'breakaway') && !this.ents.some(d => d.side === 'D' && !d.stun && U.dist(d.x, d.y, e.x, e.y) < 4)) sp *= 1.05;
+    }
     if (arrive && d < 1.2) sp *= d / 1.2;
     if (d > 1e-4) { dx /= d; dy /= d; } else { dx = dy = 0; }
     this.steer(e, dx * sp, dy * sp, dt);
@@ -505,7 +673,7 @@ class Field {
         if (U.dist(e.x, e.y, dt2.x, dt2.y) < 0.3) e.st = 'set';
         break;
       }
-      case 'set': this.moveTo(e, e.x, e.y, dt); if (this.auto && e === holder) this.autoQB(); break;
+      case 'set': this.moveTo(e, e.x, e.y, dt); if ((this.auto || this.userD) && e === holder) this.autoQB(); break;
       case 'route': {
         const r = e.route; let tx, ty;
         if (e.ri < r.pts.length) { [tx, ty] = r.pts[e.ri]; if (U.dist(e.x, e.y, tx, ty) < 0.6) e.ri++; }
@@ -537,7 +705,7 @@ class Field {
         const tgt = holder || this.QB, dx = tgt.x - r.x, dy = tgt.y - r.y, d = Math.hypot(dx, dy) || 1;
         const run = this.play.type === 'run' || this.handed === true || this.caught;
         if (!run) { r.x += dx / d * r.push * dt; r.y += dy / d * r.push * 0.6 * dt; }
-        else { const drive = U.clamp(((e.p?.a.BLK || 60) - (r.p?.a.TKL || 60)) / 90, -0.6, 0.7); r.x += drive * dt; }
+        else { const drive = U.clamp((at(e, 'RBK', at(e, 'BLK')) - at(r, 'BSH', at(r, 'TKL'))) / 90 + (pk(e, 'grader') ? 0.25 : 0) + 0.6 * fx(e, 'drive'), -0.6, 1.5); r.x += drive * dt; }
         e.x = r.x - (run ? 0.85 : dx / d * 0.85); e.y = r.y - (run ? 0 : dy / d * 0.85); e.vx = r.vx = 0; e.vy = r.vy = 0;
         e.anim += dt * 2; r.anim += dt * 2;
         break;
@@ -570,7 +738,9 @@ class Field {
         if (!best) { this.moveTo(e, e.x + (this.play.type === 'run' ? 2 : 0.3), e.y, dt, 0.6); break; }
         this.moveTo(e, best.x - 0.5, best.y + (best.y > ref.y ? -0.3 : 0.3), dt, 0.95, false);
         if (U.dist(e.x, e.y, best.x, best.y) < 0.95) {
-          const t = U.clamp((this.caught ? 0.3 : 0.55) + ((e.p?.a.STR || 55) - (best.p?.a.STR || 60)) / 110 + U.rnd(0, this.caught ? 0.4 : 0.6), 0.2, 1.6);
+          let t = U.clamp((this.caught ? 0.3 : 0.55) + (at(e, 'RBK', at(e, 'STR', 55)) - at(best, 'BSH', at(best, 'STR'))) / 110 + U.rnd(0, this.caught ? 0.4 : 0.6), 0.2, 1.6);
+          if (pk(e, 'pull')) t *= 1.4;
+          t *= 1 + 1.5 * fx(e, 'convoy');
           best.eng = e; best.blockT = t; best.push = 0; e.eng = best; e.st = 'engaged'; e.blockedOnce = true;
         }
         break;
@@ -607,7 +777,7 @@ class Field {
 
   /* simple AI ball carrier: run to the goal, slide away from tacklers */
   aiCarry(e, dt) {
-    if (e === this.QB && this.passOK) { if (this.auto) this.autoQB(); this.thinkQBIdle(e, dt); return; }
+    if (e === this.QB && this.passOK) { if (this.auto || this.userD) this.autoQB(); this.thinkQBIdle(e, dt); return; }
     const dir = e.side === 'O' ? 1 : -1;
     let wx = dir * 1.0, wy = 0;
     for (const d of this.ents) {
@@ -646,7 +816,7 @@ class Field {
   /* --- defense AI --- */
   thinkD(e, dt) {
     const b = this.ball, holder = b.h, los = this.los;
-    if (holder === e) { this.aiCarry(e, dt); return; }
+    if (holder === e) { if (((this.userD && e === this.ctrl) || e === this.dctrl) && this.userDefMove(e, dt)) return; this.aiCarry(e, dt); return; }
     if (b.st === 'held' && holder && holder.side === 'D') { // interception return: block for him
       this.moveTo(e, holder.x - 3, holder.y + (e.y > holder.y ? 3 : -3), dt, 0.8); return;
     }
@@ -655,9 +825,13 @@ class Field {
       e.blockT -= dt;
       if (e.blockT <= 0) {
         const bl = e.eng; e.eng = null; if (bl.eng === e) { bl.eng = null; bl.stun = 0.35; bl.blockedOnce = true; bl.st = bl.role === 'OL' && !this.runRead && !this.caught ? 'pocket' : 'climb'; }
+        const runPlay = this.play.type === 'run' || this.handed === true || this.caught;
+        if (runPlay && fx(bl, 'drive') && Math.random() < 0.65 * fx(bl, 'drive')) { e.stun = 1.1; e.down = 1; this.pop(e.x, e.y - 1, 'PANCAKE', '#ff8a3d'); return; }
         e.freed = true; this.pop(e.x, e.y, '!', '#f66');
+        if (!runPlay && e.p) this.presSet.add(e.p);
       } else return;
     }
+    if (((this.userD && e === this.ctrl) || e === this.dctrl) && this.userDefMove(e, dt)) return;
     const carrier = holder && holder !== this.QB ? holder : holder === this.QB && !this.passOK ? holder : null;
     const pursuing = carrier && (this.caught || this.runRead);
     if (pursuing) {
@@ -718,6 +892,7 @@ class Field {
 
   pursue(e, c, dt, f) {
     // aim at the earliest point where we can meet the carrier (true intercept course)
+    if (fx(c, 'chase') && (c.x - e.x) * (c.side === 'O' ? 1 : -1) > 0) f *= 0.9;
     const rx = c.x - e.x, ry = c.y - e.y, vx = c.vx, vy = c.vy, s = e.max * f;
     const a = vx * vx + vy * vy - s * s, b = 2 * (rx * vx + ry * vy), cc = rx * rx + ry * ry;
     let t = -1;
@@ -748,14 +923,16 @@ class Field {
       if (e.stun > 0.2) continue;
       const d = U.dist(e.x, e.y, x, y);
       if (e.side === 'O' && e.role !== 'OL' && e !== qb) { if (d < dO) { dO = d; ro = e; } }
-      else if (e.side === 'D' && !e.eng) { if (d < dD) { dD = d; rd = e; } }
+      else if (e.side === 'D' && !e.eng) { const de = d - (e.lunge > 0 ? 0.7 : 0); if (de < dD) { dD = de; rd = e; } }
     }
-    const dk = this.dk.intK;
-    const rR = ro ? 1.0 + (ro.p?.a.HND || 65) / 220 : 0, dR = 1.2;
+    const dk = this.B.int;
+    const hands = ro ? fx(ro, 'hands') : 0;
+    const rR = ro ? (1.0 + at(ro, 'HND', 65) / 220) * (pk(ro, 'highpt') ? 1.15 : 1) * (1 + 0.3 * hands) : 0, dR = 1.2;
     this.pass = { qb: qb.p, tgt: this.target?.p || ro?.p };
     if (inField && rd && dD < dR && (!ro || dD < dO - 0.25 || dO > rR)) {
-      const cov = rd.p?.a.COV || 55;
-      if (Math.random() < U.clamp(0.2 + (cov - 60) / 170 + dk + (rd.role === 'DT' || rd.role === 'EDGE' ? -0.12 : 0), 0.06, 0.5)) {
+      const cov = at(rd, 'COV', 55);
+      const ip = 0.2 + (cov - 60) / 170 + dk + (rd.role === 'DT' || rd.role === 'EDGE' ? -0.12 : 0) + (pk(rd, 'magnet') ? 0.08 : 0) + 0.15 * Math.min(1, fx(rd, 'lock') + fx(rd, 'zone')) - 0.15 * fx(ro, 'jump') + (rd.lunge > 0 ? 0.1 : 0);
+      if (Math.random() < U.clamp(ip, 0.04, 0.7)) {
         this.ball = { st: 'held', h: rd, x: rd.x, y: rd.y, z: 1 }; rd.st = 'carry'; this.intBy = rd; this.caught = true;
         this.pop(rd.x, rd.y, 'INTERCEPTED!', '#f55'); SFX.bad(); this.shake = 3;
         for (const e of this.ents) e.wait = null;
@@ -764,12 +941,21 @@ class Field {
       this.pdBy = rd.p; this.pop(x, y, 'BROKEN UP', '#fff'); this.endPlay('inc', x); return;
     }
     if (inField && ro && dO < rR) {
-      const hnd = ro.p?.a.HND || 65, cov = rd?.p?.a.COV || 60;
-      let p = 0.86 + (hnd - 60) / 280 + (dk < 0 ? 0.04 : 0);
-      if (rd && dD < 2.2) p *= 1 - (0.8 + dk) * (cov / 100) * (1 - dD / 2.2);
-      if (dO > rR * 0.75) p *= 0.85;
+      const hnd = at(ro, 'HND', 65), cov = rd ? at(rd, 'COV', 60) : 60, cit = at(ro, 'CIT', hnd);
+      const mitts = hands > 0;
+      let p = 0.86 + (hnd - 60) / 280 + (dk < 0 ? 0.04 : 0) + (pk(ro, 'glue') ? 0.05 : 0);
+      if (rd && dD < 2.2) {
+        let hit = (0.8 + dk) * (cov / 100) * (1 - dD / 2.2) * (1.35 - cit / 200);
+        if (pk(ro, 'highpt')) hit *= 0.7;
+        if (mitts) hit *= 1 - 0.6 * Math.min(1, hands);
+        const lk = Math.min(1, fx(rd, 'lock')), zn = Math.min(1, fx(rd, 'zone'));
+        hit = hit * (1 + 0.6 * lk + 0.3 * zn) + 0.15 * lk + 0.08 * zn + 0.1 * fx(rd, 'hit') + (rd.lunge > 0 ? 0.1 : 0);
+        p *= 1 - U.clamp(hit, 0, 0.9);
+      }
+      if (dO > rR * 0.75) p *= mitts ? 0.97 : 0.85;
+      if (mitts) p = Math.max(p, 0.9);
       if (Math.random() < p) {
-        this.ball = { st: 'held', h: ro, x: ro.x, y: ro.y, z: 1.1 }; ro.st = 'carry'; ro.slow = 0.25; this.caught = true; this.catcher = ro; this.catchX = ro.x;
+        this.ball = { st: 'held', h: ro, x: ro.x, y: ro.y, z: 1.1 }; ro.st = 'carry'; ro.slow = pk(ro, 'yac') ? 0 : 0.25; this.caught = true; this.catcher = ro; this.catchX = ro.x;
         let dd = 99; for (const d of this.ents) if (d.side === 'D') dd = Math.min(dd, U.dist(d.x, d.y, ro.x, ro.y)); this.catchSep = dd;
         this.lane = null; ro.lane = null;
         SFX.catch(); this.pop(ro.x, ro.y, 'CATCH', '#7f7');
@@ -778,7 +964,7 @@ class Field {
         return;
       }
       this.pop(x, y, rd && dD < 2.2 ? 'BROKEN UP' : 'DROPPED', '#fff');
-      if (rd && dD < 2.2) this.pdBy = rd.p;
+      if (rd && dD < 2.2) this.pdBy = rd.p; else this.dropped = ro.p;
       this.endPlay('inc', x); return;
     }
     this.pop(x, y, 'INCOMPLETE', '#ccc'); this.endPlay('inc', x);
@@ -792,23 +978,34 @@ class Field {
     if (off && c.x >= 110 && !(c === this.QB && this.passOK)) { this.endPlay('td', c.x); return; }
     if (!off && c.x <= 10) { this.endPlay('td', c.x); return; }
     if (c.x > 121 || c.x < -1) { this.endPlay('oob', c.x); return; }
-    const dk = this.dk.tkl;
-    const near = this.ents.filter(d => d.side !== c.side && !d.stun && !d.eng && U.dist(d.x, d.y, c.x, c.y) < 0.9);
+    const dk = this.B.tkl;
+    const near = this.ents.filter(d => d.side !== c.side && !d.stun && !d.eng && U.dist(d.x, d.y, c.x, c.y) < (d.lunge > 0 ? 1.5 : 0.9));
     for (const d of near) {
       if (d.tkCD > 0) continue;
       d.tkCD = 0.5;
       const isQBp = c === this.QB && this.passOK;
-      const tkl = d.p?.a.TKL || (d.side === 'O' ? 50 : 60);
-      const el = c.role === 'RB' ? ((c.p?.a.BTK || 65) + (c.p?.a.AGI || 65)) / 2 : c.role === 'QB' ? ((c.p?.a.MOB || 60) + (c.p?.a.AGI || 60)) / 2 - 6 : ((c.p?.a.AGI || 60) + (c.p?.a.STR || 55)) / 2;
+      const tkl = at(d, 'TKL', d.side === 'O' ? 50 : 60) + (pk(d, 'wrap') ? 8 : 0) + 30 * fx(d, 'hit') + (d.lunge > 0 ? 12 : 0);
+      let el = c.role === 'QB' ? (at(c, 'MOB') + at(c, 'AGI')) / 2 - 6
+        : c.side === 'O' ? at(c, 'BTK', 65) * 0.4 + at(c, 'ELU', at(c, 'AGI', 65)) * 0.3 + at(c, 'TRK', at(c, 'STR', 55)) * 0.3
+        : (at(c, 'AGI') + at(c, 'STR', 55)) / 2;
+      if (pk(c, 'stiff')) el += 8;
+      if (pk(c, 'yac') && c === this.catcher) el += 6;
+      el += 35 * fx(c, 'ram');
+      if (isQBp && fx(c, 'escape') && !this.smokeUsed) { this.smokeUsed = true; d.stun = 0.9; d.down = 1; this.pop(c.x, c.y - 1, 'SMOKE BOMB!', '#f93'); continue; }
       const gang = this.ents.filter(o => o !== d && o.side === d.side && !o.stun && !o.eng && U.dist(o.x, o.y, c.x, c.y) < 1.7).length;
-      let p = U.clamp(0.75 + (tkl - el) / 110 + gang * 0.1 + (c.side === 'O' ? dk : 0) + (isQBp ? 0.12 : 0), 0.3, 0.97);
+      let p = U.clamp(0.75 + (tkl - el) / 110 + gang * 0.1 + (c.side === 'O' ? dk : 0) + (isQBp ? 0.12 : 0), this.B.tmin, 0.97);
       if (d.side === 'O') p = U.clamp(0.5 + (tkl - el) / 150 + gang * 0.1, 0.2, 0.85);
-      if (c.juke > 0) p *= c.side === 'O' ? (this.adapt?.juke || this.dk.juke) : 0.42;
+      if (c.juke > 0) { const jk = fx(c, 'juke') ? 0.15 : pk(c, 'ankle') ? 0.3 : 0.42; p *= c.side === 'O' && this.adapt ? jk * this.adapt.juke / 0.42 : jk; } // Adaptive learns your jukes
       if (Math.random() < p) {
         this.tackler = d; this.assists = this.ents.filter(o => o !== d && o.side === d.side && U.dist(o.x, o.y, c.x, c.y) < 1.7).map(o => o.p);
         SFX.hit(); this.shake = 4; this.dust(c.x, c.y);
         c.vx = (c.vx + d.vx) * 0.3; c.vy *= 0.3; c.stun = 1; d.stun = 0.6; c.down = 1; d.down = 1;
-        const fum = !isQBp && c.side === 'O' && Math.random() < 0.011 * (1 + ((d.p?.a.STR || 60) - 60) / 60);
+        let fp = 0.011 * (1 + (at(d, 'HIT', at(d, 'STR')) - 60) / 60) * (1.6 - at(c, 'CAR', 80) / 100) / 0.8;
+        if (pk(c, 'secure')) fp *= 0.35;
+        if (pk(d, 'punch')) fp *= 2.2;
+        fp *= 1 + 2 * fx(d, 'hit');
+        const sf = fx(d, 'strip'); if (sf) fp = Math.max(fp, 0.25 * sf);
+        const fum = c.side === 'O' && (!isQBp || sf || pk(d, 'punch')) && Math.random() < fp;
         if (fum) { const lost = Math.random() < 0.55; this.pop(c.x, c.y, lost ? 'FUMBLE! LOST' : 'FUMBLE! RECOVERED', lost ? '#f55' : '#ff6'); this.fumbleLost = lost; this.fumbleBy = d.p; }
         this.endPlay(isQBp && c.x < this.los ? 'sack' : 'tackle', c.x);
         return;
@@ -827,14 +1024,14 @@ class Field {
     const b = this.ball;
     if (kind === 'inc') { this.ball = { st: 'dead', x: b.tx ?? b.x, y: b.ty ?? b.y, z: 0 }; }
     const los = this.los;
-    const res = { kind, endX: x, los, dur: this.snapT, qb: this.QB.p, scr: this.scrambled, jukes: this.jukeN, jukeWins: this.jukeWins };
+    const res = { kind, endX: x, los, dur: this.snapT, qb: this.QB.p, pres: [...this.presSet], scr: this.scrambled, jukes: this.jukeN, jukeWins: this.jukeWins };
     if (this.throwInfo) Object.assign(res, this.throwInfo);
     if (this.intBy) {
       res.kind = 'int'; res.intBy = this.intBy.p; res.thrower = this.QB.p; res.target = this.pass?.tgt;
       res.retTD = kind === 'td'; res.endX = kind === 'td' ? 0 : x;
       res.tackler = this.tackler?.p;
     } else if (kind === 'inc') {
-      res.kind = 'inc'; res.endX = los; res.target = this.pass?.tgt; res.pdBy = this.pdBy;
+      res.kind = 'inc'; res.endX = los; res.target = this.pass?.tgt; res.pdBy = this.pdBy; res.drop = this.dropped;
     } else {
       res.carrier = c?.p; res.tackler = this.tackler?.p; res.assists = this.assists || [];
       res.td = kind === 'td'; res.oob = kind === 'oob'; res.sack = kind === 'sack';
@@ -861,9 +1058,13 @@ class Field {
     this.ents.push(holder, kicker);
     this.OL = []; this.mirror = false;
     const kac = o.kicker?.a.KAC || 70, kpw = o.kicker?.a.KPW || 70;
+    const kf = o.kicker ? R.fx(o.kicker, 'kick') : 0, rng = o.kicker ? R.fx(o.kicker, 'range') : 0;
+    const steady = o.kicker && R.has(o.kicker, 'steady'), leg = o.kicker && R.has(o.kicker, 'longleg');
+    const imp = String(this.diff).startsWith('impossible') && !o.auto; // Impossible: your kick meter is faster and its green zone smaller
+    const kw = o.kk ? o.kk.w : imp ? 0.6 : 1, ks = o.kk ? o.kk.s : imp ? 1.4 : 1; // o.kk: Adaptive, part of the way
     this.kick = {
-      ...o, holder, kicker, n: 0, t: 0, stopped: false, w: U.clamp(0.30 * (kac / 90) - (o.dist - 20) * 0.0042, 0.05, 0.33),
-      speed: 2.6 + o.dist * 0.045, maxR: 46 + (kpw - 40) * 0.3, fly: null, auto: o.auto,
+      ...o, holder, kicker, n: 0, t: 0, stopped: false, w: U.clamp((0.30 * (Math.min(110, kac) / 90) - (o.dist - 20) * 0.0042) * (steady ? 1.15 : 1) * (1 + 0.6 * kf) * kw, 0.04, 0.45),
+      speed: (2.6 + o.dist * 0.045) * ks, maxR: 46 + (kpw - 40) * 0.3 + (leg ? 5 : 0) + 6 * kf + 12 * rng, fly: null, auto: o.auto,
     };
     this.ball = { st: 'kick', x: holder.x + 0.6, y: holder.y, z: 0.4 };
     this.camX = U.clamp(spot + 2, HALF_W - 6, 126 - HALF_W);
@@ -905,6 +1106,10 @@ class Field {
 
   /* ------------------------------------------------------------ fx */
   pop(x, y, text, color) { this.pops.push({ x, y, text, color, t: 0 }); }
+  flare(p, text) {
+    const e = this.ents.find(x => x.p === p);
+    if (e) { this.pop(e.x, e.y - 2, text, '#ff8a3d'); for (let i = 0; i < 14; i++) this.parts.push({ x: e.x, y: e.y, z: 1.5, vx: U.rnd(-2, 2), vy: U.rnd(-1, 1), vz: U.rnd(3, 8), t: 0, life: 0.7, c: U.pick(['#ff5a1f', '#ffd21f', '#fff']) }); }
+  }
   dust(x, y) { for (let i = 0; i < 8; i++) this.parts.push({ x, y, z: 0.2, vx: U.rnd(-2, 2), vy: U.rnd(-1, 1), vz: U.rnd(2, 6), t: 0, life: 0.5, c: '#c9b98a' }); }
   celebrate(c) {
     const cols = [this.o?.offTeam?.c1 || '#fff', this.o?.offTeam?.c2 || '#ff0', '#ffffff', '#ffd21f'];
@@ -1072,14 +1277,33 @@ class Field {
     g.fillStyle = '#b9b9b9'; g.fillRect(face > 0 ? sx + 2 : sx - 2, y0 + 2, 1, 2); g.fillRect(face > 0 ? sx + 3 : sx - 3, y0 + 2, 1, 1);
     // ball in hands
     if (this.ball && this.ball.st === 'held' && this.ball.h === e) { g.fillStyle = '#7a3f17'; g.fillRect(sx + (face > 0 ? 2 : -3), y0 + 6, 2, 2); g.fillStyle = '#fff'; g.fillRect(sx + (face > 0 ? 2 : -3), y0 + 6, 1, 1); }
-    // controlled marker
-    if (e === this.ctrl && this.phase === 'live') { g.fillStyle = '#ffd21f'; g.fillRect(sx - 2, y0 - 6, 5, 1); g.fillRect(sx - 1, y0 - 5, 3, 1); g.fillRect(sx, y0 - 4, 1, 1); }
+    // on fire: a flickering pixel flame over the helmet
+    if (e.p && R.isOn(e.p) && !(e.stun > 0 && e.down)) {
+      const f = Math.floor(this.t * 12 + e.x) % 3;
+      g.fillStyle = 'rgba(255,150,40,.6)'; g.fillRect(sx - 6, sy - 2, 13, 3); // glow at his feet
+      g.fillStyle = '#ff3d14'; g.fillRect(sx - 2, y0 - 4, 5, 2); g.fillRect(sx - 2 + (f === 1 ? 1 : 0), y0 - 7, 3, 3); g.fillRect(sx + 1 - (f === 2 ? 1 : 0), y0 - 8, 2, 4);
+      g.fillStyle = '#ffd21f'; g.fillRect(sx - 1, y0 - 4, 3, 2); g.fillRect(sx + (f === 0 ? 0 : -1), y0 - 6, 1, 2);
+      g.fillStyle = '#fff'; g.fillRect(sx, y0 - 3, 1, 1);
+    }
+    // controlled marker (on defense it also shows before the snap, with a ring at his feet)
+    if (e === this.ctrl && this.userD && (this.phase === 'live' || this.phase === 'pre')) {
+      g.fillStyle = 'rgba(255,210,31,.85)'; g.fillRect(sx - 6, sy, 13, 1); g.fillRect(sx - 7, sy - 1, 1, 1); g.fillRect(sx + 7, sy - 1, 1, 1);
+    }
+    if (e === this.ctrl && (this.phase === 'live' || (this.phase === 'pre' && this.userD))) { g.fillStyle = '#ffd21f'; g.fillRect(sx - 2, y0 - 6, 5, 1); g.fillRect(sx - 1, y0 - 5, 3, 1); g.fillRect(sx, y0 - 4, 1, 1); }
+    if (this.star && e.p && e.p.id === this.star && this.phase !== 'kick') { // career mode: your player wears a star
+      g.fillStyle = '#000'; g.fillRect(sx - 2, y0 - 16, 5, 5);
+      g.fillStyle = '#ffd21f'; g.fillRect(sx, y0 - 15, 1, 3); g.fillRect(sx - 1, y0 - 14, 3, 1);
+    }
+    if (e === this.dctrl && (this.phase === 'live' || this.phase === 'pre')) {
+      g.fillStyle = 'rgba(90,220,255,.9)'; g.fillRect(sx - 6, sy, 13, 1); g.fillRect(sx - 7, sy - 1, 1, 1); g.fillRect(sx + 7, sy - 1, 1, 1);
+      g.fillRect(sx - 2, y0 - 6, 5, 1); g.fillRect(sx - 1, y0 - 5, 3, 1); g.fillRect(sx, y0 - 4, 1, 1);
+    }
     if (e.juke > 0) { g.fillStyle = 'rgba(150,255,255,.5)'; g.fillRect(sx - 5 * face, y0 + 4, 2, 6); }
     // receiver numbers while the QB can throw
     if (e.label && this.o?.user && !this.auto && ((this.phase === 'live' && this.passOK) || (this.phase === 'pre' && this.play?.type === 'pass'))) {
       const hov = this.ptr && this.ptr.mode === 'aim' && this.aimTarget(this.ptr.x, this.ptr.y) === e;
       g.fillStyle = hov ? '#ffd21f' : 'rgba(10,20,30,.8)'; g.fillRect(sx - 4, y0 - 10, 9, 8);
-      PIX.draw(g, String(e.label), sx + 1, y0 - 9, 1, hov ? '#111' : '#fff', 'center');
+      PIX.draw(g, this.rcvKey(e.label), sx + 1, y0 - 9, 1, hov ? '#111' : '#fff', 'center');
     }
   }
 
@@ -1090,8 +1314,8 @@ class Field {
     const zy = sy - Math.round((b.z || 0) * 3.2);
     if (b.z > 0.6) { g.fillStyle = 'rgba(20,8,2,.85)'; g.fillRect(sx - 2, zy - 3, 5, 4); } // outline so it reads in the air
     g.fillStyle = '#9a521d'; g.fillRect(sx - 1, zy - 2, 3, 2); g.fillStyle = '#eee'; g.fillRect(sx, zy - 2, 1, 1);
-    if (b.st === 'air' && this.o?.user) { // landing marker
-      const [tx, ty] = this.toScreen(b.tx, b.ty);
+    if (b.st === 'air' && (this.o?.user || this.userD)) { // landing marker
+      const [tx, ty] = this.toScreen(this.mx(b.tx), b.ty);
       g.fillStyle = 'rgba(255,210,31,.7)'; g.fillRect(tx - 3, ty, 7, 1); g.fillRect(tx, ty - 2, 1, 5);
     }
   }
@@ -1119,8 +1343,9 @@ class Field {
       g.fillStyle = '#ffd21f'; g.fillRect(FW / 2 - w / 2 * s, 140, w * s, 2); g.fillRect(FW / 2 - w / 2 * s, 178, w * s, 2);
       if (s >= 1) PIX.draw(g, this.banner.text, FW / 2, 150, 4, '#fff', 'center', '#b8860b');
     }
-    if (this.phase === 'pre' && this.o?.user && !this.auto) {
-      const tx = 'TAP FIELD OR PRESS SPACE TO SNAP';
+    if (this.phase === 'pre' && ((this.o?.user && !this.auto) || this.userD)) {
+      const tx = this.pvp && this.pvp.live ? (this.pvp.o === 'p1' ? 'OFFENSE SNAPS WITH SPACE - DEFENSE PICKS HIS MAN WITH .' : 'OFFENSE SNAPS WITH ENTER - DEFENSE PICKS HIS MAN WITH Q')
+        : this.userD ? 'PICK A DEFENDER: TAP HIM OR Q - SNAP: TAP GRASS OR SPACE' : 'TAP FIELD OR PRESS SPACE TO SNAP';
       const blink = Math.floor(this.t * 2) % 2;
       if (blink) PIX.draw(g, tx, FW / 2, FH - 8, 1, '#fff', 'center', '#000');
     }
