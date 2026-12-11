@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>8-Bit Sunday</title>
-<meta name="claude:search" content="8-Bit Sunday is a retro pixel-art American football game built on real 2026 pro football rosters, stats and combine numbers. Pick one of 32 teams, call plays, throw to numbered receivers, run and juke, kick field goals with a timing meter, and call the defense while opponent drives play out. Includes a season hub with depth charts, standings, the real schedule, playoffs and a searchable player database with derived 0-99 ratings. An arcade sports game in the spirit of classic 8-bit football.">
+<meta name="claude:search" content="8-Bit Sunday is a retro pixel-art American football game built on real 2026 pro football rosters, stats and combine numbers. Pick one of 32 teams, call plays, throw to numbered receivers, run, juke and kick, and call the defense while opponent drives play out. An adaptive AI learns your habits, counters them and copies your style, scaling from Hard to Impossible. A season hub has depth charts, standings, the real schedule, playoffs and a player database. Arcade football in the spirit of 8-bit classics.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -39,18 +39,20 @@
             <li><b>Run:</b> arrows or <kbd>WASD</kbd>, or hold a finger where you want to go. <kbd>Space</kbd> or a double tap to juke.</li>
             <li><b>Kicks:</b> stop the needle in the green.</li>
             <li><b>Defense:</b> choose a scheme. Blitzing gets sacks but gives up big plays.</li>
+            <li><b>Adaptive difficulty</b> (Settings): the AI plays between Hard and Impossible, studies your play calls and favourite targets, counters them, and copies your style on offense.</li>
           </ul>
         </div>
       </div>
 
       <div id="ov-call" class="ov ov-call" hidden>
         <div class="call-top"><b id="call-sit"></b><span id="call-last" class="last"></span></div>
+        <div id="call-scout" class="scout" hidden></div>
         <div id="call-plays" class="plays"></div>
         <div id="call-sp" class="sp"></div>
       </div>
 
       <div id="ov-def" class="ov ov-def" hidden>
-        <div class="def-l"><b id="def-head"></b><ul id="def-lines" class="ticker" aria-live="polite"></ul></div>
+        <div class="def-l"><b id="def-head"></b><div id="def-mirror" class="scout" hidden></div><ul id="def-lines" class="ticker" aria-live="polite"></ul></div>
         <div class="def-r"><p class="lbl">Defensive call</p><div id="def-calls" class="chips"></div><p id="def-note" class="fine"></p>
           <div class="row"><button id="def-auto" class="btn">Pause</button><button id="def-skip" class="btn">Skip drive</button></div></div>
       </div>
@@ -97,6 +99,7 @@
 <script src="js/core.js"></script>
 <script src="js/league.js"></script>
 <script src="js/field.js"></script>
+<script src="js/coach.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

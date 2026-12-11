@@ -118,19 +118,21 @@ const DEF_CALLS = {
   prevent: { label: 'Prevent', sack: 0.5, int: 1.1, comp: 0.08, big: 0.35, run: 0.9, note: 'Nothing deep; gives up short gains.' },
 };
 
-function oppPlay(st, off, def, call, injO, injD, diff) {
+function oppPlay(st, off, def, call, injO, injD, diff, mods) {
   // st: {yl (opp's own yard line 1-99), down, togo}; returns outcome description + yards etc.
+  // mods (Adaptive only, from Coach.oppMods): the AI copies the user's run/pass mix and deep-shot habit.
   const O = starters(off, injO), D = starters(def, injD), c = DEF_CALLS[call] || DEF_CALLS.balanced;
   const ro = teamRatings(off, injO), rd = teamRatings(def, injD);
   const qb = O.QB[0], rb = O.RB[0];
-  const dk = { easy: -4, normal: 0, hard: 4 }[diff] || 0; // positive = opponent better
-  const passProb = st.togo >= 8 ? 0.72 : st.togo <= 2 ? 0.35 : 0.56;
+  const dk = mods ? mods.dk : diffK(diff).opp; // positive = opponent better
+  let passProb = st.togo >= 8 ? 0.72 : st.togo <= 2 ? 0.35 : 0.56;
+  if (mods) passProb = U.clamp(passProb + (mods.pass - passProb) * mods.passW + mods.prep, 0.15, 0.9);
   const tackler = (pool) => U.wpick(pool.filter(Boolean), p => (p.a.TKL || 60) ** 2);
   const defPool = [...D.LB, ...D.LB, ...D.S, ...D.CB, ...D.DT, ...D.EDGE];
   if (Math.random() < passProb) {
     const tgts = [...O.WR, ...O.TE, ...O.RB].filter(Boolean);
     const tgt = U.wpick(tgts, p => (p.s26?.tgt || p.s25?.tgt || 4) + 6);
-    const sackP = 0.065 * Math.pow((rd.rush + 1) / (ro.block + dk + 1), 2.2) * c.sack;
+    const sackP = 0.065 * Math.pow((rd.rush + 1) / (ro.block + dk + 1), 2.2) * c.sack * (mods ? mods.sackMul : 1);
     if (Math.random() < sackP) {
       const s = U.wpick([...D.EDGE, ...D.DT, ...D.LB], p => (p.a.PRS || 50) ** 2.5);
       const y = -U.rint(4, 10);
@@ -147,7 +149,7 @@ function oppPlay(st, off, def, call, injO, injD, diff) {
       return { kind: 'inc', yards: 0, stop: true, text: U.chance(0.45) ? `${U.initial(qb)} pass to ${U.initial(tgt)} broken up by ${U.initial(s)}` : `${U.initial(qb)} incomplete to ${U.initial(tgt)}`, qb, tgt, def: U.chance(0.45) ? s : null, pd: true };
     }
     let y = Math.round(3 + Math.abs(U.gauss()) * 6 + ((tgt.a.RTE || 65) - 65) * 0.06 + ((tgt.a.SPD || 70) - 75) * 0.04);
-    if (Math.random() < 0.07 * c.big * (1 + ((tgt.a.SPD || 70) - 75) / 40)) y += U.rint(15, 45);
+    if (Math.random() < 0.07 * c.big * (mods ? mods.big : 1) * (1 + ((tgt.a.SPD || 70) - 75) / 40)) y += U.rint(15, 45);
     if (c.big < 0.5) y = Math.min(y, U.rint(6, 14));
     y = Math.max(-2, y);
     const t = tackler(defPool);

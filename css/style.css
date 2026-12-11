@@ -107,6 +107,17 @@ kbd { font: 13px var(--pix); background: #0006; border: 1px solid var(--line); b
 .flip { display: inline-flex; gap: 6px; align-items: center; font-size: 15px; color: var(--mute); min-height: 44px; padding: 0 6px; cursor: pointer; }
 .flip input { width: 20px; height: 20px; accent-color: var(--yel); }
 
+/* adaptive AI: level meter and scouting report */
+.scout { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: -2px 0 8px; font-size: 15px; color: var(--ink); }
+.scout .rep { color: #ffb4a8; }
+.lvl { display: inline-flex; align-items: center; gap: 6px; font: 600 13px var(--body); color: var(--mute); white-space: nowrap; }
+.lvl i { display: block; width: 84px; height: 8px; border-radius: 4px; background: #ffffff1c; overflow: hidden; }
+.lvl i b { display: block; height: 100%; background: linear-gradient(90deg, var(--yel), var(--red)); }
+.lvl em { font: 700 13px var(--pix); font-style: normal; color: var(--yel); }
+.ad-card { margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; }
+.ad-card .fine { margin: 6px 0 0; }
+.set .lvl { display: inline-flex; margin-top: 6px; }
+
 /* opponent drive */
 .ov-def { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 14px; }
 .def-l b { font: 700 16px var(--pix); color: var(--yel); }

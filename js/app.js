@@ -4,7 +4,7 @@
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const SAVE = 'eightbit-sunday-save-v1';
   const LEN = { short: { hud: 150, label: 'Short' }, normal: { hud: 105, label: 'Normal' }, long: { hud: 62, label: 'Long' } };
-  const DIFF = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+  const DIFF = { easy: 'Easy', normal: 'Normal', hard: 'Hard', adaptive: 'Adaptive' };
   const QTR = 900;
   let S = null, GM = null, field = null, keepSettings = null, attractOn = false, hubTab = 'game', rosterPos = 'QB', lgQuery = { q: '', team: '', pos: '', sort: 'ovr' };
 
@@ -32,6 +32,13 @@
   const ovrCls = o => o >= 90 ? 'o-elite' : o >= 80 ? 'o-good' : o >= 70 ? 'o-ok' : 'o-low';
   const yl = x => x === 60 ? 'the 50' : x < 60 ? `own ${Math.round(x - 10)}` : `opp ${Math.round(110 - x)}`;
   function save() { if (S) U.store.set(SAVE, S); }
+  // Adaptive difficulty: the opposing coach's scouting report lives in the season save.
+  const adaptive = () => !!S && S.settings.diff === 'adaptive';
+  const coach = () => S.adapt || (S.adapt = Coach.blank());
+  const aiPct = () => Math.round(coach().level * 100);
+  const levelBar = () => `<span class="lvl" title="Adaptive AI level: 0% plays like Hard, 100% like Impossible"><small>Hard</small><i><b style="width:${aiPct()}%"></b></i><small>Impossible</small><em>${aiPct()}%</em></span>`;
+  const diffLabel = () => adaptive() ? `Adaptive, AI at ${aiPct()}%` : DIFF[S.settings.diff];
+  const adDrive = how => { if (adaptive()) Coach.noteDrive(coach(), how); };
   function show(id) { $$('.screen').forEach(s => s.hidden = s.id !== id); window.scrollTo(0, 0); }
 
   /* ================================================================ boot */
@@ -65,7 +72,7 @@
 
   /* ================================================================ attract mode (title screen) */
   function startAttract() {
-    attractOn = true; field.auto = true;
+    attractOn = true; field.auto = true; field.diff = 'normal';
     const a = U.pick(L.teams), b = U.pick(L.teams.filter(t => t !== a));
     field.setTeams(a, b); field.userTeam = a; field.oppTeam = b;
     const go = () => {
@@ -98,7 +105,7 @@
   }
 
   function pickTeam(ab) {
-    const settings = S?.settings || keepSettings || { len: 'normal', diff: 'normal', sound: true };
+    const settings = S?.settings || keepSettings || { len: 'normal', diff: 'adaptive', sound: true };
     for (const t of L.teams) t.depth = defaultDepth(t);
     S = newSeason(ab, settings);
     S.depth = JSON.parse(JSON.stringify(team(ab).depth));
@@ -159,6 +166,7 @@
       <div class="cmps"><p class="cmp-h"><span>${esc(userTeam().ab)}</span><span>${esc(opp.ab)}</span></p>${bar('Overall', ru.ovr, ro.ovr)}${bar('Offense', ru.off, ro.off)}${bar('Defense', ru.def, ro.def)}</div>
       <div class="row"><button class="btn primary big" data-act="play">Play the game</button><button class="btn" data-act="sim">Sim it</button></div>
       <p class="fine">You run the offense. On defense you call the scheme and watch ${esc(opp.ab)}'s drive play out.</p>
+      ${adaptive() ? `<div class="ad-card">${levelBar()}<p class="fine">${S.adapt && S.adapt.n >= 5 ? `${esc(opp.ab)} have studied ${num(Math.round(S.adapt.n))} of your plays. Mix up your calls and targets to stay ahead of them.` : `Adaptive is on: ${esc(opp.ab)} start between Hard and Impossible and adjust to how you play.`}</p></div>` : ''}
     </div>
     <div class="two"><div class="card"><h3>${esc(userTeam().ab)} key players</h3><ul class="plist">${plist(userTeam(), S.inj)}</ul></div>
       <div class="card"><h3>${esc(opp.ab)} key players</h3><ul class="plist">${plist(opp, {})}</ul></div></div>` + renderSeasonLeaders();
@@ -250,7 +258,8 @@
     const seg = (key, opts) => `<div class="seg" role="group">${Object.entries(opts).map(([v, l]) => `<button class="chip" data-set="${key}" data-val="${v}" aria-pressed="${String(st[key]) === v}">${l}</button>`).join('')}</div>`;
     return `<div class="card"><h3>Settings</h3>
       <div class="set"><span>Game length<small>How fast the clock runs between plays.</small></span>${seg('len', { short: 'Short', normal: 'Normal', long: 'Long' })}</div>
-      <div class="set"><span>Difficulty<small>Defender reactions, tackling and passing windows.</small></span>${seg('diff', DIFF)}</div>
+      <div class="set"><span>Difficulty<small>Defender reactions, tackling and passing windows. Adaptive plays between Hard and Impossible: it starts halfway, climbs while you play well and eases back when you struggle. Its defense studies your play calls and favourite targets, and its offense copies your style.</small></span>${seg('diff', DIFF)}</div>
+      ${S.adapt || adaptive() ? `<div class="set"><span>Adaptive AI<small>Learned from ${num(Math.round(coach().n))} of your plays.</small>${levelBar()}</span><button class="btn" data-act="forget-ai">Forget my habits</button></div>` : ''}
       <div class="set"><span>Sound<small>Chiptune effects.</small></span>${seg('sound', { true: 'On', false: 'Off' })}</div>
       <div class="set"><span>Start over<small>Erase this season and pick a new team.</small></span><button class="btn danger" data-act="reset">New team…</button></div></div>
       <div class="card"><h3>About the data</h3><p>Rosters, 2025 stats, 2026 stats through week ${L.meta.thruWeek}, snap counts, combine results and the 2026 schedule come from the open <a href="https://github.com/nflverse" rel="noopener">nflverse</a> datasets. Ratings (0–99) are estimates computed from those numbers: speed from 40-yard dash times, accuracy from completion rate, pass rush from sacks and QB hits, and so on.</p>
@@ -317,6 +326,7 @@
       tos: { U: 3, O: 3 }, pend: 0, pendT: 0, box: {}, log: [], last: '', ot: false, over: false,
       firstRecv: null, dcall: 'balanced', ts: { U: { yds: 0, plays: 0, fd: 0, to: 0 }, O: { yds: 0, plays: 0, fd: 0, to: 0 } }, auto: true, drive: null,
       uS: null, oS: starters(opp, {}),
+      ad: adaptive() ? { reads: 0, n: 0, from: coach().level, cur: null } : null,
     };
     GM.uS = starters(user, S.inj);
     field.auto = false; field.setTeams(home, away); field.userTeam = user; field.oppTeam = opp; field.diff = S.settings.diff;
@@ -327,7 +337,7 @@
     updateSB();
     const userWins = Math.random() < 0.5;
     GM.firstRecv = userWins ? 'U' : 'O';
-    msg('Coin toss', `<p>${esc(userWins ? user.name : opp.name)} won the toss and will receive.</p><p class="fine">${esc(away.ab)} at ${esc(home.ab)} · ${GM.playoff ? esc(S.playoffs.names[S.playoffs.round]) : 'Week ' + g.w} · ${LEN[S.settings.len].label} game, ${DIFF[S.settings.diff]}</p>`,
+    msg('Coin toss', `<p>${esc(userWins ? user.name : opp.name)} won the toss and will receive.</p><p class="fine">${esc(away.ab)} at ${esc(home.ab)} · ${GM.playoff ? esc(S.playoffs.names[S.playoffs.round]) : 'Week ' + g.w} · ${LEN[S.settings.len].label} game, ${esc(diffLabel())}</p>`,
       [['Kick off', () => kickoff(userWins ? 'O' : 'U'), 'primary']]);
   }
 
@@ -393,6 +403,9 @@
     const sit = GM.twoPt ? 'Two-point try from the 2' : `${ordinal(GM.down)} & ${GM.fdX >= 110 ? 'Goal' : GM.togo} · ball on ${yl(GM.los)}`;
     $('#call-sit').textContent = sit;
     $('#call-last').textContent = GM.last || '';
+    const sc = $('#call-scout');
+    sc.hidden = !adaptive();
+    if (adaptive()) sc.innerHTML = `${levelBar()}<span class="rep">${esc(Coach.report(coach(), { down: GM.down, togo: GM.togo, ballX: GM.los }, GM.uS))}</span>`;
     $('#call-plays').innerHTML = PLAYS.map((p, i) => `<button class="play" data-play="${i}"><span class="pk">${i < 9 ? i + 1 : 0}</span>${playIcon(p)}<b>${esc(p.name)}</b><small>${esc(p.tip)}</small></button>`).join('');
     const sp = [];
     if (!GM.twoPt) {
@@ -436,8 +449,17 @@
     GM.calling = false; hideOverlays();
     if (document.activeElement) document.activeElement.blur();
     const prevent = false;
-    const dcall = chooseDefense();
-    field.lineup({ los: GM.los, by: GM.by, play, offTeam: GM.user, defTeam: GM.opp, offS: GM.uS, defS: GM.oS, user: true, dcall, diff: S.settings.diff, fdX: GM.twoPt ? 999 : GM.fdX, flip: GM.flip, prevent, down: GM.down });
+    let dcall, dk = null, adapt = null;
+    if (adaptive()) {
+      const A = coach();
+      if (GM.down === 4 && !GM.twoPt) Coach.note4th(A, true);
+      const dc = Coach.callDefense(A, { down: GM.down, togo: GM.togo, ballX: GM.los, play, protect: GM.q >= 4 && GM.clock < 240 && GM.score.O > GM.score.U });
+      dcall = dc.call; adapt = Coach.hints(A, dc); dk = diffK('adaptive', A.level);
+      GM.ad = GM.ad || { reads: 0, n: 0, from: A.level, cur: null };
+      GM.ad.cur = { play, call: dc.call, sk: dc.sk, down: GM.down, togo: GM.togo, two: GM.twoPt };
+      if (dc.read) GM.ad.reads++;
+    } else dcall = chooseDefense();
+    field.lineup({ los: GM.los, by: GM.by, play, offTeam: GM.user, defTeam: GM.opp, offS: GM.uS, defS: GM.oS, user: true, dcall, diff: S.settings.diff, dk, adapt, fdX: GM.twoPt ? 999 : GM.fdX, flip: GM.flip, prevent, down: GM.down });
     GM.curPlay = play;
     if (matchMedia('(pointer: coarse)').matches) $('#touch').hidden = false;
   }
@@ -464,6 +486,7 @@
     if (k === 'to') { if (GM.tos.U > 0 && GM.pend > 0) { GM.tos.U--; const used = Math.min(GM.pend, Math.floor(GM.pendT)); GM.pend = 0; runClock(used); GM.last = `Timeout ${GM.user.ab}. Clock stopped at ${U.fmtClock(GM.clock)}.`; showCall(); } return; }
     if (k === 'spike') { if (!commitPending()) return; GM.calling = false; runClock(3); GM.down++; GM.togo = GM.fdX - GM.los; GM.last = 'Spiked to stop the clock.'; return nextUserSnap(); }
     if (k === 'kneel') { if (!commitPending()) return; GM.calling = false; runClock(4); GM.pend = 40; GM.los = Math.max(11, GM.los - 1); GM.down++; GM.togo = GM.fdX - GM.los; GM.last = 'QB kneels.'; if (GM.clock <= 0) return endQuarter(); return nextUserSnap(); }
+    if ((k === 'punt' || k === 'fg') && adaptive() && GM.down === 4) Coach.note4th(coach(), false);
     if (k === 'punt') { if (!commitPending()) return; GM.calling = false; return doPunt(); }
     if (k === 'fg') { if (!commitPending()) return; GM.calling = false; return doFG(); }
   }
@@ -512,6 +535,7 @@
     const los = GM.los, qb = GM.uS.QB[0];
     const dur = Math.max(3, Math.round(res.dur));
     GM.ts.U.plays++;
+    if (GM.ad && GM.ad.cur) { Coach.noteOffense(coach(), { ...GM.ad.cur, res }); GM.ad.n++; GM.ad.cur = null; }
     let clockStops = false, txt = '';
     // --- stats
     if (res.kind === 'inc' || res.kind === 'int' || res.kind === 'pass') { add(qb, 'pa'); add(res.target || res.rec, 'tg'); }
@@ -563,13 +587,13 @@
     if (side === 'U') {
       const k = GM.uS.K[0];
       msg('Touchdown!', `<p>${esc(GM.last)}</p><p>Kick the extra point (${k ? esc(U.initial(k)) : 'kicker'}) or go for two from the 2-yard line?</p>`, [
-        ['Kick extra point', () => doFG(true), 'primary'],
-        ['Go for two', () => { GM.los = 108; GM.by = MIDY; GM.down = 1; GM.togo = 2; GM.fdX = 110; showCall({ twoPt: true }); }],
+        ['Kick extra point', () => { if (adaptive()) Coach.noteTwo(coach(), false); doFG(true); }, 'primary'],
+        ['Go for two', () => { if (adaptive()) Coach.noteTwo(coach(), true); GM.los = 108; GM.by = MIDY; GM.down = 1; GM.togo = 2; GM.fdX = 110; showCall({ twoPt: true }); }],
       ]);
     } else {
       const k = GM.oS.K[0];
       const trail = GM.score.O - GM.score.U;
-      const goTwo = GM.q >= 4 && [-2, -5, -10, 1, 5].includes(trail) && GM.clock < 600;
+      const goTwo = GM.q >= 4 && [-2, -5, -10, 1, 5].includes(trail) && GM.clock < 600 || adaptive() && Math.random() < Coach.twoRate(coach()) * 0.8;
       let t;
       if (goTwo) { const ok = Math.random() < 0.48; if (ok) score('O', 2, 'two-point conversion'); t = ok ? 'Two-point try is good.' : 'Two-point try fails.'; }
       else { const ok = Math.random() < fgChance(k, 33); if (k) { add(k, 'xpa'); if (ok) add(k, 'xpm'); } if (ok) score('O', 1, 'extra point'); t = ok ? 'Extra point is good.' : 'Extra point is no good!'; }
@@ -610,6 +634,7 @@
     $('#ov-def').hidden = false;
     $('#def-lines').innerHTML = '';
     $('#def-head').textContent = `${GM.opp.name} ball`;
+    $('#def-mirror').hidden = !adaptive();
     renderDefCalls();
     oppLineup();
     if (GM.last) logLine(GM.last, 'note');
@@ -621,6 +646,7 @@
     const play = U.pick(PLAYS.filter(p => p.type !== 'qbrun'));
     field.lineup({ los: 10 + d.yl, by: MIDY, play, offTeam: GM.opp, defTeam: GM.user, offS: GM.oS, defS: GM.uS, user: false, mirror: true, fdX: 10 + d.yl + d.togo, down: d.down, dcall: 'man' });
     field.phase = 'drive';
+    if (adaptive()) $('#def-mirror').innerHTML = `${levelBar()}<span>${esc(Coach.mirrorNote(coach(), d))}</span>`;
     GM.los = 110 - d.yl; updateSB();
   }
 
@@ -651,12 +677,14 @@
     // fourth down decisions
     if (d.down === 4) {
       const fgDist = 100 - d.yl + 17;
-      const goForIt = (d.togo <= 1 && d.yl >= 45 && d.yl <= 70 && Math.random() < 0.55) || (late && lead < 0 && !(lead >= -3 && fgDist <= 55)) || (d.yl > 97);
+      let goForIt = (d.togo <= 1 && d.yl >= 45 && d.yl <= 70 && Math.random() < 0.55) || (late && lead < 0 && !(lead >= -3 && fgDist <= 55)) || (d.yl > 97);
+      if (!goForIt && adaptive() && d.togo <= 4 && d.yl >= 35 && d.yl <= 85) goForIt = Math.random() < Coach.goRate(coach()) * 0.85; // mirrors the user's 4th-down habit
       if (!goForIt && fgDist <= 57 && fgChance(k, fgDist) > 0.35) {
         runClock(5);
         const ok = Math.random() < fgChance(k, fgDist);
         if (k) { add(k, 'fga'); if (ok) add(k, 'fgm'); }
         logLine(`${situ}: ${fgDist}-yd field goal ${ok ? 'is GOOD' : 'is NO GOOD'}`, ok ? 'bad' : 'good');
+        adDrive(ok ? 'fg' : 'stop');
         if (ok) { score('O', 3, `${fgDist}-yard field goal`); GM.last = `${opp.ab} kick a ${fgDist}-yard field goal.`; return endOppDrive(() => afterScoreKick('O')); }
         GM.last = `${opp.ab} miss a ${fgDist}-yard field goal.`;
         const spot = Math.max(10 + (100 - d.yl) + 7, 30);
@@ -667,14 +695,15 @@
         let land = d.yl + dist, ret = 0;
         if (P) { add(P, 'pun'); add(P, 'puy', dist); }
         if (land >= 100) land = 80; else { ret = Math.random() < 0.4 ? 0 : U.rint(0, 12); land -= ret; }
-        runClock(8);
+        runClock(8); adDrive('stop');
         const ux = 10 + (100 - land);
         logLine(`${situ}: punt ${dist} yds${ret ? `, returned ${ret}` : ''}`, 'good');
         GM.last = `${opp.ab} punt. Your ball at ${yl(ux)}.`;
         return endOppDrive(() => GM.clock <= 0 ? (GM.pendingPoss = { side: 'U', x: ux }, endQuarter()) : userDrive(ux));
       }
     }
-    const r = oppPlay(d, opp, GM.user, GM.dcall, {}, S.inj, S.settings.diff);
+    if (adaptive()) Coach.noteDcall(coach(), GM.dcall);
+    const r = oppPlay(d, opp, GM.user, GM.dcall, {}, S.inj, S.settings.diff, adaptive() ? Coach.oppMods(coach(), d) : null);
     d.plays++; GM.ts.O.plays++;
     let stops = false;
     // stats
@@ -688,7 +717,7 @@
     runClock(U.rint(4, 7));
     // turnovers
     if (r.kind === 'int' || r.kind === 'fumble') {
-      GM.ts.O.to++;
+      GM.ts.O.to++; adDrive('stop');
       let ux = 10 + (100 - (d.yl + (r.kind === 'fumble' ? r.yards : 0)));
       if (r.kind === 'int') { const target = d.yl + U.rint(8, 30); ux = 10 + (100 - Math.min(99, target)) + (r.ret || 0); }
       ux = U.clamp(ux, 11, 109);
@@ -702,16 +731,16 @@
     GM.ts.O.yds += gain;
     if (d.yl >= 100) { // touchdown
       if (r.kind === 'pass') { add(r.qb, 'ptd'); add(r.tgt, 'wtd'); } else add(r.carrier, 'rtd');
-      logLine(`${situ}: ${r.text} — TOUCHDOWN`, 'bad');
+      logLine(`${situ}: ${r.text} — TOUCHDOWN`, 'bad'); adDrive('td');
       score('O', 6, r.text + ', touchdown'); GM.last = `${opp.ab} touchdown: ${r.text}.`;
       return endOppDrive(() => afterTD('O'));
     }
-    if (d.yl <= 0) { logLine(`${situ}: ${r.text} — SAFETY!`, 'good'); score('U', 2, 'safety'); GM.last = 'Safety! Two points for you.'; return endOppDrive(() => safetyKick('O')); }
+    if (d.yl <= 0) { adDrive('stop'); logLine(`${situ}: ${r.text} — SAFETY!`, 'good'); score('U', 2, 'safety'); GM.last = 'Safety! Two points for you.'; return endOppDrive(() => safetyKick('O')); }
     let note = '';
     if (gain >= d.togo) { d.down = 1; d.togo = Math.min(10, 100 - d.yl); GM.ts.O.fd++; note = ' — first down'; }
     else { d.down++; d.togo -= gain; }
     logLine(`${situ}: ${r.text}${note}`, gain >= 15 ? 'bad' : gain <= 0 ? 'good' : '');
-    if (d.down > 4) { GM.last = `Stopped on downs! Your ball.`; logLine('Turnover on downs!', 'good'); const ux = 10 + (100 - d.yl); return endOppDrive(() => GM.clock <= 0 ? (GM.pendingPoss = { side: 'U', x: ux }, endQuarter()) : userDrive(ux)); }
+    if (d.down > 4) { adDrive('stop'); GM.last = `Stopped on downs! Your ball.`; logLine('Turnover on downs!', 'good'); const ux = 10 + (100 - d.yl); return endOppDrive(() => GM.clock <= 0 ? (GM.pendingPoss = { side: 'U', x: ux }, endQuarter()) : userDrive(ux)); }
     // clock between plays (opponent manages timeouts when trailing late)
     if (!stops) {
       let h = huddle('O');
@@ -735,6 +764,7 @@
     clearTimeout(GM.oppTimer);
     GM.calling = false;
     const q = GM.q;
+    if (adaptive()) Coach.noteMargin(coach(), GM.score.U - GM.score.O);
     if (GM.ot) return endGame();
     if (q === 4) {
       if (GM.score.U === GM.score.O) {
@@ -794,7 +824,8 @@
     const won = GM.score.U > GM.score.O, tie = GM.score.U === GM.score.O;
     const injTxt = GM.injuries.length ? `<p class="inj-note">Injury report: ${GM.injuries.map(([p, w]) => `${esc(p.n)} (${esc(p.pos)}) out ${w} week${w > 1 ? 's' : ''}`).join('; ')}.</p>` : '';
     if (won) SFX.td(); else if (!tie) SFX.bad();
-    msg(won ? 'Victory!' : tie ? 'Tie game' : 'Final', `<p class="big-score">${esc(GM.user.ab)} ${GM.score.U} — ${GM.score.O} ${esc(GM.opp.ab)}</p>${boxHTML(false)}${injTxt}`,
+    const adTxt = GM.ad ? `<p class="fine">Adaptive AI read ${GM.ad.reads} of your ${GM.ad.n} plays before the snap. AI level ${Math.round(GM.ad.from * 100)}% → ${aiPct()}%.</p>` : '';
+    msg(won ? 'Victory!' : tie ? 'Tie game' : 'Final', `<p class="big-score">${esc(GM.user.ab)} ${GM.score.U} — ${GM.score.O} ${esc(GM.opp.ab)}</p>${boxHTML(false)}${injTxt}${adTxt}`,
       [['Back to the team', () => { GM = null; renderHub(); }, 'primary']]);
   }
 
@@ -901,6 +932,7 @@
       if (act === 'advance') { SFX.click(); return advanceBye(); }
       if (act === 'new-season') { const ab = S.user; S.settings = S.settings || {}; return pickTeam(ab); }
       if (act === 'reset') { return confirmReset(); }
+      if (act === 'forget-ai') { S.adapt = Coach.blank(); save(); return renderHub(); }
       if (act === 'home') { if (GM) return quitGame(); return renderTitle(); }
     });
     $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });

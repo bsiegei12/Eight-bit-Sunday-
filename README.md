@@ -4,6 +4,17 @@ A retro pixel-art American football game built on real pro football data: 2026 a
 
 Pick any of the 32 teams and play a season: call plays and run the offense yourself, call the defense while the opponent's drive plays out, kick with a timing meter, and chase the playoffs.
 
+## Adaptive difficulty
+
+New seasons start on **Adaptive** (switch to Easy, Normal or Hard in Settings). The opposing coach keeps a scouting report on you and plays somewhere between Hard and Impossible:
+
+- **It studies you.** Play calls by down and distance, favourite receivers, throw depth and side, how long you hold the ball, scrambles, jukes, 4th-down and two-point habits.
+- **Its defense counters you.** It calls the coverage that has stopped your likely play, brackets your favourite target, sits deep or squats short to match your throws, creeps into the box when it expects a run, blitzes a QB who holds the ball, spies a scrambler, and stays square against your jukes. The more predictable you are, the more often it reads the play before the snap ("THEY READ IT!").
+- **Its offense mirrors you.** It copies your run/pass mix for each situation, your deep-shot rate, and your 4th-down and two-point aggression, and leans against the defensive calls you like.
+- **Its level mirrors your skill.** It starts at 50% (halfway from Hard to Impossible), climbs while you keep moving the chains, scoring and winning, and eases back toward Hard when you struggle. The play-call screen shows the current level and what the defense expects from you.
+
+The scouting report is saved with your season. "Forget my habits" in Settings wipes it.
+
 ## Play
 
 Open the GitHub Pages site for this repository. The game is plain HTML, CSS and JavaScript with no build step.
