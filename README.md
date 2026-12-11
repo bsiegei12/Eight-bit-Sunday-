@@ -17,7 +17,7 @@ The scouting report is saved with your season. "Forget my habits" in Settings wi
 
 ## Play
 
-Open the GitHub Pages site for this repository. The game is plain HTML, CSS and JavaScript with no build step.
+Play it in your browser at **https://bsiegei12.github.io/Eight-bit-Sunday-/** (GitHub Pages) or **https://eight-bit-sunday.netlify.app**. The game is plain HTML, CSS and JavaScript with no build step.
 
 To run it from your own computer, serve the folder over HTTP (for example `python3 -m http.server`) and open `http://localhost:8000`. Opening `index.html` straight from disk won't load the player data.
 
