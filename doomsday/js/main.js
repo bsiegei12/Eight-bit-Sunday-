@@ -88,6 +88,8 @@ const Game = (() => {
     resize(); addEventListener('resize', resize);
     if (window.visualViewport) visualViewport.addEventListener('resize', resize);
     INP.bindCanvas(view);
+    view.addEventListener('pointerdown', () => view.focus({ preventScroll: true }));
+    try { view.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ }
     INP.bindTouch(document.querySelector('.touch-ui'));
     document.querySelector('.pausebtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); G.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) G.pause(); });
@@ -99,4 +101,10 @@ const Game = (() => {
   return G;
 })();
 
-Game.boot();
+/* inside the Claude viewer, keep the menu choices across page updates; elsewhere just start */
+{
+  const hot = window.claude && window.claude.hot;
+  const start = data => { if (data && data.c) Object.assign(Flow.c, data.c); Game.boot(); };
+  if (hot && hot.snapshot) hot.snapshot(() => ({ c: Flow.c }));
+  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+}
