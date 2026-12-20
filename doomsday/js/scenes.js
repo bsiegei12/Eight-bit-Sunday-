@@ -1,0 +1,310 @@
+/* scenes.js — the fight screen (with its pause menu and the sandbox tools), the results screen, the two endings,
+   and Flow: which screen leads to which for every mode. */
+'use strict';
+
+const DIFFS = ['easy', 'normal', 'hard'];
+const TIPS = {
+  versus: 'KNOCK OUT YOUR RIVAL TO WIN A ROUND. HOLD DOWN TO GUARD; DOWN + LEFT OR RIGHT ROLLS.',
+  hero: 'CLEAR THE WAVES, THEN BEAT THE BOSS. YOUR TWO ALLIES FOLLOW YOUR LEAD.',
+  incursion: 'HOLD DOWN AT THE BOMB TO DISABLE A LOCK. VILLAINS ON THE BOMB SPEED UP THE TIMER. TAKING A HIT COSTS PROGRESS.',
+  doom: 'DEFEAT EVERY HERO. EACH ONE BRINGS DOOM CLOSER TO GODHOOD.',
+  sandbox: 'SANDBOX TOOLS: SPAWN ANYONE ON EITHER SIDE, CHANGE GRAVITY, SPEED, STAGE AND MORE.',
+};
+
+class BattleScene {
+  constructor(make, info = {}) { this.make = make; this.info = info; this.build(); }
+  build() {
+    const c = this.make();
+    this.mode = c.mode;
+    this.bt = new Battle({ stage: c.stage, mode: c.mode, opts: c.opts });
+    this.mode.setup(this.bt);
+    this.paused = false; this.sub = null; this.leaving = false;
+    this.pm = new ListMenu(this.pauseItems(), { w: 200 });
+  }
+  enter() { SND.play(this.mode.music || this.bt.stage.music); document.body.classList.add('inbattle'); document.body.classList.remove('paused'); }
+  exit() { document.body.classList.remove('inbattle', 'paused'); }
+  get sandbox() { return this.mode instanceof SandboxMode; }
+  get player() { return this.mode.p || this.mode.a; }
+  pauseItems() {
+    const it = [{ label: 'RESUME', ok: () => this.resume() }];
+    if (this.sandbox) it.push({ label: 'SANDBOX TOOLS', ok: () => { this.resume(); this.tools(); } });
+    it.push({ label: 'RESTART', ok: () => { this.exit(); this.build(); this.enter(); } });
+    it.push({ label: 'CONTROLS', ok: () => { this.sub = new ControlsScene(() => { this.sub = null; }); } });
+    it.push({ label: 'QUIT TO MENU', ok: () => Flow.menu(this.info.menu || 0) });
+    return it;
+  }
+  pause() {
+    if (this.paused || this.leaving || (this.sandbox && this.mode.open)) return;
+    this.paused = true; this.pm.i = 0; SND.sfx('back'); document.body.classList.add('paused');
+  }
+  resume() { this.paused = false; document.body.classList.remove('paused'); }
+  tools() { this.mode.open = true; document.body.classList.add('paused'); SND.sfx('select'); }
+  update() {
+    if (this.sub) { this.sub.update(); return; }
+    if (this.sandbox && this.mode.open) {
+      const ev = INP.menu();
+      if (ev.back || INP.keyPressed('Tab')) { this.mode.open = false; SND.sfx('back'); }
+      else this.mode.menu.update(ev);
+      if (!this.mode.open) document.body.classList.remove('paused');
+      return;
+    }
+    if (this.paused) {
+      if (INP.keyPressed('KeyP') || INP.keyPressed('Escape')) { this.resume(); return; }
+      const ev = INP.menu();
+      if (ev.back) { this.resume(); return; }
+      this.pm.update(ev);
+      return;
+    }
+    if (this.info.demo) {
+      const ev = INP.menu();
+      if (ev.ok || ev.back || ev.start || INP.ptr.click || (this.mode.result && this.mode.endIn <= 0)) { Game.go(new TitleScene()); return; }
+      this.bt.frame(); if (this.mode.result) this.mode.endIn -= DT; return;
+    }
+    if (INP.pausePressed()) { this.pause(); return; }
+    if (this.sandbox && INP.keyPressed('Tab')) { this.tools(); return; }
+    if (INP.ptr.click && hit({ x: W - 22, y: H - 20, w: 22, h: 20 }) && !INP.touchMode) { this.pause(); return; }
+    this.bt.frame();
+    const m = this.mode;
+    if (m.result && !this.leaving) {
+      m.endIn -= DT;
+      if (m.endIn <= 0) { this.leaving = true; Game.go(new ResultsScene(m.result, this)); }
+    }
+  }
+  draw(ctx) {
+    this.bt.draw(ctx);
+    if (this.mode.drawHUD) this.mode.drawHUD(ctx, this.bt);
+    if (!INP.touchMode && !this.paused && !this.mode.open && !this.info.demo) { ctx.globalAlpha = 0.5; txt(ctx, 'II', W - 14, H - 14, { c: '#ffffff', small: true }); ctx.globalAlpha = 1; }
+    if (this.sandbox && this.mode.open) {
+      dim(ctx, 0.55);
+      box(ctx, W / 2 - 116, 12, 232, 240, 'rgba(20,12,36,0.94)', '#2f8a52');
+      txt(ctx, 'SANDBOX TOOLS', W / 2, 17, { c: '#5be38a', a: 'center' });
+      this.mode.menu.draw(ctx, W / 2, 31, { lh: 12 });
+      footer(ctx, INP.touchMode ? 'TAP < > TO CHANGE, THE MIDDLE TO USE' : '↑ ↓ CHOOSE   ← → CHANGE   ENTER USE   TAB / ESC CLOSE');
+    }
+    if (this.info.demo) { txt(ctx, 'DEMO', W / 2, H - 30, { c: '#ffd23a', a: 'center', s: 2 }); if (Math.floor(this.bt.t * 2) % 2) txt(ctx, INP.touchMode ? 'TAP TO PLAY' : 'PRESS START', W / 2, H - 12, { c: '#ffffff', a: 'center' }); }
+    if (this.paused) this.drawPause(ctx);
+    if (this.sub) this.sub.draw(ctx);
+  }
+  drawPause(ctx) {
+    dim(ctx, 0.66);
+    txt(ctx, 'PAUSED', W / 2, 16, { c: '#ffd23a', a: 'center', s: 3 });
+    const n = this.pm.items.length, top = 48;
+    box(ctx, W / 2 - 105, top, 210, n * 14 + 8, 'rgba(20,12,36,0.94)');
+    this.pm.draw(ctx, W / 2, top + 7, { lh: 14 });
+    const f = this.player; let y = top + n * 14 + 18;
+    if (f) {
+      const K = INP.touchMode ? ['ATK', 'SPC', 'POW', 'ULT'] : INP.twoP ? ['F', 'G', 'H', 'R'] : ['J', 'K', 'L', 'I'], d = f.def;
+      txt(ctx, d.name + ' - MOVES', W / 2, y, { c: '#ffffff', a: 'center' }); y += 11;
+      [[K[0], 'ATTACK', 'TAP FOR A COMBO, ALSO IN THE AIR'], [K[1], 'SPECIAL', d.spc && d.spc.name], [K[2], 'POWER', d.pow && d.pow.name], [K[3], 'ULTIMATE', d.ult ? d.ult.name + '  (NEEDS A FULL POWER BAR)' : '']]
+        .forEach(([k, n2, v]) => { if (!v) return; txt(ctx, k, 120, y, { c: '#ffd23a', small: true }); txt(ctx, n2, 140, y, { c: '#9fc0ff', small: true }); txt(ctx, v, 184, y, { c: '#ffffff', small: true }); y += 8; });
+    }
+    const tip = TIPS[this.info.kind];
+    if (tip) FONT.wrap(tip, 380, 1, true).forEach((l, k) => txt(ctx, l, W / 2, y + 6 + k * 8, { c: '#d8d0e8', a: 'center', small: true }));
+  }
+}
+
+/* ---------------- results ---------------- */
+class ResultsScene {
+  constructor(res, bs) {
+    this.res = res; this.bs = bs; this.t = 0; this.stage = bs.bt.stage.id;
+    this.m = new ListMenu(Flow.after(res, bs), { w: 170 });
+    const w = res.winner, f = w || res.hero;
+    this.def = f ? f.def : null; this.pose = w ? 'victory' : 'hurt';
+    this.other = res.loser ? res.loser.def : null;
+    const p = bs.player;
+    this.stats = p && bs.info.kind !== 'versus' ? 'DAMAGE DEALT ' + Math.round(p.dealt) + '   KNOCKOUTS ' + p.kos : '';
+    if (bs.info.kind === 'versus') this.stats = 'P1 DAMAGE ' + Math.round(bs.mode.a.dealt) + '   ' + (bs.mode.cfg.p2human ? 'P2' : 'CPU') + ' DAMAGE ' + Math.round(bs.mode.b.dealt);
+  }
+  enter() { SND.play(this.res.win ? 'victory' : 'defeat'); }
+  update() { this.t += DT; if (this.t < 0.5) return; this.m.update(INP.menu()); }
+  draw(ctx) {
+    const r = this.res;
+    menuBack(ctx, this.stage, 0.62);
+    const s = FONT.width(r.title, 3) < W - 24 ? 3 : 2;
+    txt(ctx, r.title, W / 2, 12, { c: r.win ? '#ffd23a' : '#ff6a6a', a: 'center', s });
+    txt(ctx, r.sub, W / 2, 40, { c: '#ffffff', a: 'center' });
+    if (this.stats) txt(ctx, this.stats, W / 2, 52, { c: '#a898c0', a: 'center', small: true });
+    if (this.def) {
+      const d = this.def, img = SPR.get(d, this.pose, Math.floor(this.t * 2.5)), an = SPR.anchor(d), sc = d.build === 'big' ? 2 : 3;
+      ctx.drawImage(img, Math.round(110 - an.ox * sc), Math.round(232 - an.oy * sc), img.width * sc, img.height * sc);
+      if (r.winner && d.quote) {
+        const lines = FONT.wrap('"' + d.quote + '"', 170, 1, true);
+        box(ctx, 22, 66, 180, lines.length * 8 + 8, 'rgba(14,8,26,0.92)', '#6a5a8e');
+        lines.forEach((l, k) => txt(ctx, l, 112, 70 + k * 8, { c: '#ffffff', a: 'center', small: true }));
+      }
+    }
+    if (this.other) {
+      const d = this.other, img = SPR.get(d, 'hurt', 0), an = SPR.anchor(d);
+      ctx.save(); ctx.translate(222, 232); ctx.scale(-1, 1); ctx.globalAlpha = 0.85; ctx.drawImage(img, -an.ox, -an.oy); ctx.restore();
+    }
+    const n = this.m.items.length;
+    box(ctx, 300 - 92, 120, 184, n * 14 + 8, 'rgba(20,12,36,0.92)');
+    this.m.draw(ctx, 300, 127, { lh: 14 });
+    footer(ctx);
+  }
+}
+
+/* ---------------- endings ---------------- */
+class EndingScene {
+  constructor(kind, hero) { this.kind = kind; this.hero = hero; this.t = 0; }
+  enter() { SND.play(this.kind === 'doom' ? 'boss' : 'victory'); }
+  update() {
+    this.t += DT; const ev = INP.menu();
+    if (this.t > 2.5 && (ev.ok || ev.back || INP.ptr.click)) { SND.sfx('select'); Flow.menu(this.kind === 'doom' ? 3 : 0); }
+  }
+  lines() {
+    return this.kind === 'doom'
+      ? [['ALL HAIL', '#ffe27a', 2], ['GOD EMPEROR DOOM', '#ffe27a', 3], ['THE HEROES HAVE FALLEN. THE BROKEN WORLDS ARE STITCHED', '#ffffff', 1],
+        ['INTO ONE: BATTLEWORLD. AND DOOM ALONE RULES IT.', '#ffffff', 1], ['UNLOCKED: PLAY AS GOD EMPEROR DOOM IN 1 VS 1 AND SANDBOX!', '#3aff7a', 1]]
+      : [['THE WORLD IS SAVED', '#ffd23a', 3], ['DOOM\'S ENGINE LIES IN RUINS AND THE INCURSIONS HAVE STOPPED.', '#ffffff', 1],
+        ['WHEN THE WORLD NEEDS THEM, THE AVENGERS WILL ASSEMBLE.', '#ffffff', 1], ['THANK YOU FOR PLAYING!', '#5be38a', 1], ['NOW TRY DOOM MODE... IF YOU DARE.', '#3aff7a', 1]];
+  }
+  draw(ctx) {
+    const t = this.t;
+    if (this.kind === 'doom') {
+      menuBack(ctx, 'battleworld', 0.3);
+      ctx.fillStyle = 'rgba(255,226,122,' + (0.12 + Math.sin(t * 2) * 0.06) + ')'; ctx.fillRect(200, 120, 80, 116);
+      const g = CHAR.ged, img = SPR.get(g, 'victory', Math.floor(t * 2)), an = SPR.anchor(g);
+      ctx.drawImage(img, Math.round(240 - an.ox * 2), Math.round(234 - an.oy * 2), img.width * 2, img.height * 2);
+      ['cap', 'ironman', 'thor', 'strange', 'spidey', 'witch', 'panther', 'marvel'].forEach((id, i) => {
+        const d = CHAR[id], im = SPR.get(d, 'guard', 0), a = SPR.anchor(d), left = i < 4, x = left ? 50 + i * 34 : 330 + (i - 4) * 34;
+        ctx.save(); ctx.translate(x, 236); if (!left) ctx.scale(-1, 1); ctx.drawImage(im, -a.ox, -a.oy); ctx.restore();
+      });
+    } else {
+      menuBack(ctx, 'nyc', 0.3);
+      const ids = HEROES.filter(h => h !== this.hero).slice(0, 14);
+      ids.forEach((id, i) => {
+        const d = CHAR[id], im = SPR.get(d, 'victory', Math.floor(t * 2 + i)), a = SPR.anchor(d), x = i < 7 ? 22 + i * 26 : 280 + (i - 7) * 26;
+        ctx.save(); ctx.translate(x, 236); if (i >= 7) ctx.scale(-1, 1); ctx.drawImage(im, -a.ox, -a.oy); ctx.restore();
+      });
+      if (this.hero) { const d = CHAR[this.hero], im = SPR.get(d, 'victory', Math.floor(t * 2)), a = SPR.anchor(d), sc = d.build === 'big' ? 2 : 3; ctx.drawImage(im, Math.round(240 - a.ox * sc), Math.round(238 - a.oy * sc), im.width * sc, im.height * sc); }
+    }
+    let y = 14;
+    this.lines().forEach(([s, c, sc], k) => {
+      if (t < 0.5 + k * 0.7) return;
+      txt(ctx, s, W / 2, y, { c, a: 'center', s: sc, small: sc === 1 });
+      y += sc === 1 ? 10 : sc * 7 + 6;
+    });
+    if (t > 2.5 && Math.floor(t * 2) % 2) txt(ctx, INP.touchMode ? 'TAP TO CONTINUE' : 'PRESS ENTER', W / 2, H - 20, { c: '#ffffff', a: 'center', small: true });
+    footer(ctx);
+  }
+}
+
+/* ---------------- how the screens connect ---------------- */
+const Flow = {
+  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier' },
+  cyc(list, v, d) { const i = Math.max(0, list.indexOf(v)); return list[(i + d + list.length) % list.length]; },
+  menu(i = 0) { Game.go(new MainMenu(i)); },
+  demo() {
+    const all = ROSTER.filter(r => r.side !== 'minion' && !r.unlock).map(r => r.id), p1 = U.pick(all), p2 = U.pick(all.filter(i => i !== p1)), stage = U.pick(STAGES.list).id;
+    Game.go(new BattleScene(() => ({ stage, mode: new VersusMode({ p1, p2, demo: true, level: 'hard', rounds: 1, stage }) }), { kind: 'versus', demo: true }));
+  },
+  open(id) {
+    const go = {
+      hero: () => this.heroSetup(), versus: () => this.versusSetup(), incursion: () => this.incSetup(), doom: () => this.doomSetup(), sandbox: () => this.sbPick(),
+      controls: () => Game.go(new ControlsScene(() => this.menu(5))), settings: () => Game.go(new SettingsScene(() => this.menu(6))),
+    };
+    go[id]();
+  },
+  diffItem() { const c = this.c; return { label: () => 'DIFFICULTY: ' + c.diff.toUpperCase(), lr: d => { c.diff = this.cyc(DIFFS, c.diff, d); } }; },
+
+  /* hero mode: chapter + difficulty, hero, intro dialogue, fight, results, outro, next chapter */
+  heroSetup() {
+    const c = this.c, prog = Store.get('hero', 0), max = Math.min(CHAPTERS.length - 1, prog);
+    c.chapter = Math.min(c.chapter, max);
+    const s = new SetupScene('HERO MODE', [
+      { label: () => 'CHAPTER ' + (c.chapter + 1) + ': ' + CHAPTERS[c.chapter].title, lr: d => { c.chapter = U.clamp(c.chapter + d, 0, max); } },
+      this.diffItem(),
+      { label: 'CHOOSE YOUR HERO', ok: () => this.heroPick() },
+    ], () => this.menu(0), () => 'TEAM UP WITH TWO AVENGERS, CLEAR THE WAVES OF DOOMBOTS, THEN TAKE DOWN THE BOSS. CLEAR A CHAPTER TO OPEN THE NEXT.   CHAPTERS CLEARED: ' + prog + '/' + CHAPTERS.length);
+    s.bg = CHAPTERS[c.chapter].stage; Game.go(s);
+  },
+  heroPick() {
+    Game.go(new CharSelect({ pool: HEROES, title: 'HERO MODE: CHOOSE YOUR HERO', start: this.c.hero, bg: CHAPTERS[this.c.chapter].stage,
+      onBack: () => this.heroSetup(), onDone: ([id]) => { this.c.hero = id; this.chapter(this.c.chapter); } }));
+  },
+  chapter(k) { const ch = CHAPTERS[k]; this.c.chapter = k; Game.go(new StoryScene(ch.intro, ch.stage, () => this.heroGo(k), this.c.hero)); },
+  heroGo(k) {
+    const hero = this.c.hero, diff = this.c.diff;
+    Game.go(new BattleScene(() => ({ stage: CHAPTERS[k].stage, mode: new HeroMode({ chapter: k, hero, diff }) }), { kind: 'hero', k, menu: 0 }));
+  },
+
+  /* 1 vs 1 */
+  versusSetup() {
+    const c = this.c;
+    Game.go(new SetupScene('1 VS 1', [
+      { label: () => 'OPPONENT: ' + (c.p2human ? 'PLAYER 2' : 'CPU'), lr: () => { c.p2human = !c.p2human; } },
+      { label: () => 'CPU LEVEL: ' + c.level.toUpperCase(), lr: d => { c.level = this.cyc(['easy', 'normal', 'hard', 'legend'], c.level, d); }, dis: () => c.p2human },
+      { label: () => 'ROUNDS: BEST OF ' + c.rounds, lr: d => { c.rounds = this.cyc([1, 3, 5], c.rounds, d); } },
+      { label: 'CHOOSE FIGHTERS', ok: () => this.versusPick() },
+    ], () => this.menu(1), () => c.p2human ? 'TWO PLAYERS, ONE KEYBOARD: P1 USES W A S D WITH F G H R. P2 USES THE ARROWS WITH J K L I. GAMEPADS WORK TOO.' : 'ANYONE VS ANYONE: PICK YOUR FIGHTER, THEN PICK WHO THE CPU PLAYS.'));
+  },
+  versusPick() {
+    const c = this.c; INP.twoP = c.p2human;
+    Game.go(new CharSelect({ pool: ROSTER.map(r => r.id), title: c.p2human ? 'PLAYER 1 AND PLAYER 2, CHOOSE!' : 'CHOOSE YOUR FIGHTER', two: c.p2human, cpu2: !c.p2human, bg: 'nyc',
+      onBack: () => this.versusSetup(), onDone: ids => { c.p1 = ids[0]; c.p2 = ids[1]; this.versusStage(); } }));
+  },
+  versusStage() { Game.go(new StageSelect(id => { this.c.stage = id; this.versusGo(); }, () => this.versusPick())); },
+  versusGo() {
+    const c = Object.assign({}, this.c);
+    Game.go(new BattleScene(() => ({ stage: c.stage, mode: new VersusMode({ p1: c.p1, p2: c.p2, p2human: c.p2human, level: c.level, rounds: c.rounds, stage: c.stage }) }), { kind: 'versus', menu: 1 }));
+  },
+
+  /* incursion */
+  incSetup() {
+    const best = Store.get('incBest', 0);
+    Game.go(new SetupScene('INCURSION', [this.diffItem(), { label: 'CHOOSE YOUR HERO', ok: () => this.incPick() }], () => this.menu(2),
+      () => 'ANOTHER EARTH IS FALLING INTO OURS. YOU ALONE STAND BETWEEN A CABAL OF VILLAINS AND THE BOMB. HOLD DOWN AT THE BOMB TO DISABLE ITS 3 LOCKS BEFORE TIME RUNS OUT, THEN DEFEAT THE VILLAINS.' + (best ? '   BEST: ' + best + ' SECONDS TO SPARE' : '')));
+  },
+  incPick() {
+    Game.go(new CharSelect({ pool: HEROES, title: 'INCURSION: CHOOSE YOUR HERO', start: this.c.hero, bg: 'incursion',
+      onBack: () => this.incSetup(), onDone: ([id]) => { this.c.hero = id; this.incGo(); } }));
+  },
+  incGo() { const hero = this.c.hero, diff = this.c.diff; Game.go(new BattleScene(() => ({ stage: 'incursion', mode: new IncursionMode({ hero, diff }) }), { kind: 'incursion', menu: 2 })); },
+
+  /* doom mode */
+  doomSetup() {
+    const c = this.c, prog = Store.get('doom', 0), max = Math.min(DOOM_STAGES.length - 1, prog);
+    c.doomStage = Math.min(c.doomStage, max);
+    const s = new SetupScene('DOOM MODE', [
+      { label: () => 'STAGE ' + (c.doomStage + 1) + ': ' + DOOM_STAGES[c.doomStage].title, lr: d => { c.doomStage = U.clamp(c.doomStage + d, 0, max); } },
+      this.diffItem(),
+      { label: 'BEGIN THE CONQUEST', ok: () => this.doomStage(c.doomStage) },
+    ], () => this.menu(3), () => 'YOU ARE DOCTOR DOOM. EVERY HERO YOU DEFEAT FEEDS YOUR GODHOOD. FILL IT, SEIZE THE POWER OF THE BEYONDERS AND BECOME GOD EMPEROR DOOM.   STAGES CLEARED: ' + prog + '/' + DOOM_STAGES.length);
+    s.bg = 'latveria'; Game.go(s);
+  },
+  doomStage(k, god) {
+    const S = DOOM_STAGES[k]; this.c.doomStage = k;
+    const g = god ?? Math.round(Math.min(k, 3) * 100 / 3);
+    Game.go(new StoryScene(S.intro, S.stage, () => this.doomGo(k, g), 'doom'));
+  },
+  doomGo(k, g) { const diff = this.c.diff; Game.go(new BattleScene(() => ({ stage: DOOM_STAGES[k].stage, mode: new DoomMode({ stage: k, god: g, diff }) }), { kind: 'doom', k, menu: 3 })); },
+
+  /* sandbox */
+  sbPick() {
+    Game.go(new CharSelect({ pool: ROSTER.map(r => r.id), title: 'SANDBOX: CHOOSE WHO YOU PLAY', start: this.c.sbHero, bg: 'carrier',
+      onBack: () => this.menu(4), onDone: ([id]) => { this.c.sbHero = id; this.sbStage(); } }));
+  },
+  sbStage() { Game.go(new StageSelect(id => { this.c.sbStage = id; this.sbGo(); }, () => this.sbPick())); },
+  sbGo() { const hero = this.c.sbHero, stage = this.c.sbStage; Game.go(new BattleScene(() => ({ stage, mode: new SandboxMode({ hero, stage }) }), { kind: 'sandbox', menu: 4 })); },
+
+  /* what the results screen offers next */
+  after(res, bs) {
+    const I = bs.info, retry = label => ({ label, ok: () => Game.go(new BattleScene(bs.make, bs.info)) }), menu = { label: 'MAIN MENU', ok: () => this.menu(I.menu || 0) };
+    if (I.kind === 'versus') return [retry('REMATCH'), { label: 'NEW FIGHTERS', ok: () => this.versusPick() }, { label: 'NEW STAGE', ok: () => this.versusStage() }, menu];
+    if (I.kind === 'hero') {
+      if (!res.win) return [retry('TRY AGAIN'), { label: 'CHANGE HERO', ok: () => this.heroPick() }, menu];
+      const ch = CHAPTERS[I.k], last = I.k >= CHAPTERS.length - 1, hero = this.c.hero;
+      const next = () => Game.go(new StoryScene(ch.outro, ch.stage, () => (last ? Game.go(new EndingScene('hero', hero)) : this.chapter(I.k + 1)), hero));
+      return [{ label: last ? 'CONTINUE' : 'NEXT CHAPTER', ok: next }, retry('REPLAY CHAPTER'), menu];
+    }
+    if (I.kind === 'incursion') return [retry(res.win ? 'PLAY AGAIN' : 'TRY AGAIN'), { label: 'CHANGE HERO', ok: () => this.incPick() }, menu];
+    if (I.kind === 'doom') {
+      if (!res.win) return [retry('TRY AGAIN'), menu];
+      if (I.k + 1 > Store.get('doom', 0)) Store.set('doom', Math.min(DOOM_STAGES.length, I.k + 1));
+      const last = I.k >= DOOM_STAGES.length - 1;
+      return [{ label: last ? 'CONTINUE' : 'NEXT CONQUEST', ok: () => (last ? Game.go(new EndingScene('doom')) : this.doomStage(I.k + 1, bs.mode.god)) }, menu];
+    }
+    return [menu];
+  },
+};

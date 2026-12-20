@@ -31,6 +31,10 @@ New seasons and careers start on **Adaptive**. Settings also has Easy, Normal, H
 
 The scouting report carries over from game to game and season to season; "Forget my habits" in Settings wipes it. 2-player games are always on Normal.
 
+## Also in this repo: Avengers Doomsday
+
+[`doomsday/`](doomsday/) holds a separate 8-bit fan brawler with Hero Mode, 1 vs 1, Incursion, Doom Mode (become God Emperor Doom) and Sandbox. See [doomsday/README.md](doomsday/README.md).
+
 ## Play
 
 Play it in your browser at **https://bsiegei12.github.io/Eight-bit-Sunday-/** (GitHub Pages) or **https://eight-bit-sunday.netlify.app**. The game is plain HTML, CSS and JavaScript with no build step.
