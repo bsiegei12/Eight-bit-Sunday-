@@ -4,9 +4,15 @@
 'use strict';
 
 const TAU = Math.PI * 2;
+const FX_DENSITY = { high: 1, medium: 0.6, low: 0.3 }, FX_THIN = new Set(['spark', 'ember', 'smoke', 'dust', 'debris']);
 class FXSys {
   constructor() { this.p = []; this.floor = 236; }
-  add(o) { if (this.p.length < 900) this.p.push(Object.assign({ vx: 0, vy: 0, g: 0, life: 0.5, size: 1, k: 'ember', rot: 0, vr: 0, drag: 0.96 }, o, { max: o.life || 0.5 })); return this.p[this.p.length - 1]; }
+  add(o) {
+    /* the EFFECTS setting thins out the purely decorative particles */
+    const dens = typeof Game !== 'undefined' && Game.settings ? FX_DENSITY[Game.settings.fx] ?? 1 : 1;
+    if (dens < 1 && FX_THIN.has(o.k) && Math.random() > dens) return null;
+    if (o.k === 'num' && typeof Game !== 'undefined' && Game.settings && Game.settings.nums === false) return null;
+    if (this.p.length < 900) this.p.push(Object.assign({ vx: 0, vy: 0, g: 0, life: 0.5, size: 1, k: 'ember', rot: 0, vr: 0, drag: 0.96 }, o, { max: o.life || 0.5 })); return this.p[this.p.length - 1]; }
   /* ---------- emitters ---------- */
   dust(x, y, n = 3) { for (let i = 0; i < n; i++) this.add({ k: 'dust', x: x + U.rnd(-5, 5), y: y - 1, vx: U.rnd(-45, 45), vy: U.rnd(-30, -6), life: U.rnd(0.35, 0.7), color: U.pick(['#d9d2c0', '#a89f8a', '#c9bfa8']), size: U.rnd(1.5, 3) }); }
   smoke(x, y, n = 4, color = '#3a3440') { for (let i = 0; i < n; i++) this.add({ k: 'smoke', x: x + U.rnd(-6, 6), y: y + U.rnd(-6, 6), vx: U.rnd(-25, 25), vy: U.rnd(-40, -10), life: U.rnd(0.6, 1.2), color, size: U.rnd(3, 6), drag: 0.94 }); }
@@ -37,6 +43,8 @@ class FXSys {
   flare(x, y, size, color, life = 0.3) { this.add({ k: 'flare', x, y, size, color, life }); }
   num(x, y, v, color, big) { this.add({ k: 'num', x: x + U.rnd(-5, 5), y, vy: -46, life: 0.8, color, txt: String(v), size: big ? 1.4 : 1, drag: 0.92 }); }
   text(x, y, txt, color) { this.add({ k: 'text', x, y, vy: -18, life: 1.3, color, txt, drag: 0.97 }); }
+  /* a melee swing: a crescent that sweeps from a0 to a1 (radians, facing right) around a point that rides with the fighter */
+  slash(f, ox, oy, r, a0, a1, color, o = {}) { this.add({ k: 'slash', f, ox, oy, r, a0, a1, color, face: f.face, life: o.life || 0.17, w: o.w || r * 0.34, claws: o.claws || 0, x: f.x, y: f.y }); }
   ghost(f, color) { if (!f.rig) return; this.add({ k: 'ghost', x: f.x, y: f.y, life: 0.24, color, rig: Object.assign({}, f.rig), def: f.drawDef ? f.drawDef() : f.def, face: f.face, scale: f.scale, bare: f.bareT > 0, t: f.t }); }
   converge(x, y, color) { const a = U.rnd(0, TAU), d = U.rnd(18, 34); this.add({ k: 'spark', x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, vx: -Math.cos(a) * d * 4.2, vy: -Math.sin(a) * d * 4.2, life: 0.22, color, size: 1, drag: 1 }); }
   line(x0, y0, x1, y1, color, frames = 8) { this.add({ k: 'line', x: x0, y: y0, x1, y1, life: frames / 60, color }); }
@@ -61,6 +69,7 @@ class FXSys {
   update() {
     for (const q of this.p) {
       q.life -= DT; q.x += q.vx * DT; q.y += q.vy * DT; q.vy += q.g * DT; q.vx *= q.drag; if (q.k !== 'debris') q.vy *= q.drag; q.rot += q.vr * DT;
+      if (q.k === 'slash' && q.f) { q.x = q.f.x; q.y = q.f.y; }
       if (q.k === 'debris' && q.y > this.floor) { q.y = this.floor; q.vy *= -0.3; q.vx *= 0.6; }
       if (q.k === 'portal' && Math.random() < 0.6) { const a = U.rnd(0, TAU); this.add({ k: 'ember', x: q.x + Math.cos(a) * q.r * 0.7, y: q.y + Math.sin(a) * q.r, vx: Math.cos(a + 1.6) * 40, vy: Math.sin(a + 1.6) * 40, life: 0.3, color: q.color, size: 1.2 }); }
     }
@@ -93,6 +102,7 @@ class FXSys {
           for (let i = 0; i < 3; i++) { let x = q.x, y = q.y; const d = i === 0 ? -1 : 1, len = q.w * (0.5 + rnd() * 0.5); c.moveTo(x, y); for (let s = 0; s < 5; s++) { x += d * len / 5; y = q.y + (rnd() - 0.5) * 2.2; c.lineTo(x, y); } }
           c.stroke(); c.globalAlpha = 1; break;
         }
+        case 'slash': FXDRAW.slash(c, q, t, false); break;
         case 'line': { c.globalAlpha = t; c.strokeStyle = '#ffffff'; c.lineWidth = 0.4; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x1, q.y1); c.stroke(); c.globalAlpha = 1; break; }
         case 'bolt': { const pts = GFX.boltPts(q.x, q.y, q.x1, q.y1, 0.2, U.seeded(q.seed + Math.floor(q.life * 30)), 5); GFX.strokePts(c, pts, 0.55 * q.w, '#ffffff', Math.min(1, t * 2)); break; }
         default: break;
@@ -114,6 +124,7 @@ class FXSys {
         case 'ring': GFX.ring(g, q.x, q.y, q.r * (1.5 - t), q.w * 1.6 * t + 0.5, q.color, t); break;
         case 'shock': { g.globalAlpha = t; g.strokeStyle = q.color; g.lineWidth = 3 * t + 0.5; g.beginPath(); g.ellipse(q.x, q.y, q.r * (1.6 - t), q.r * (1.6 - t) * 0.22, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; break; }
         case 'line': GFX.strokePts(g, [[q.x, q.y], [q.x1, q.y1]], 2, q.color, t); break;
+        case 'slash': FXDRAW.slash(g, q, t, true); break;
         case 'bolt': GFX.bolt(g, null, q.x, q.y, q.x1, q.y1, q.color, { seed: q.seed + Math.floor(q.life * 30), w: q.w, a: Math.min(1, t * 2), branches: 2 }); break;
         case 'crack': if (t > 0.6) { const rnd = U.seeded(q.seed); g.globalAlpha = (t - 0.6) * 2.5; g.strokeStyle = q.color; g.lineWidth = 1.6; g.beginPath(); for (let i = 0; i < 3; i++) { let x = q.x, y = q.y; const d = i === 0 ? -1 : 1, len = q.w * (0.5 + rnd() * 0.5); g.moveTo(x, y); for (let s = 0; s < 5; s++) { x += d * len / 5; y = q.y + (rnd() - 0.5) * 2.2; g.lineTo(x, y); } } g.stroke(); g.globalAlpha = 1; } break;
         case 'rune': FXDRAW.rune(g, q.x, q.y, q.r * Math.min(1, (1 - t) * 6 + 0.3), q.color, Math.min(1, t * 3), q.rot + (1 - t) * 3, q.flat); break;
@@ -155,6 +166,29 @@ const TRAIL = {
 /* how each attack entity looks */
 const FXDRAW = {
   /* a magic circle; flat ones lie on the ground */
+  /* the crescent of a melee swing: a tapered band that sweeps in, then thins away */
+  slash(c, q, t, glow) {
+    const p = 1 - t, head = Math.min(1, p * 3.2), tail = Math.max(0, p * 2.2 - 0.5);
+    if (head - tail < 0.02) return;
+    const cx = q.x + q.ox * q.face, cy = q.y + q.oy, d = q.a1 - q.a0, N = 14;
+    const lanes = q.claws ? [0, 1, 2] : [0];
+    c.save(); c.translate(cx, cy); c.scale(q.face, 1);
+    for (const ln of lanes) {
+      const r = q.r - ln * (q.claws ? q.r * 0.16 : 0), w = q.claws ? q.w * 0.32 : q.w;
+      const outer = [], inner = [];
+      for (let i = 0; i <= N; i++) {
+        const u = i / N, a = q.a0 + d * (tail + (head - tail) * u), th = w * Math.pow(Math.sin(Math.PI * Math.min(1, u * 0.85 + 0.08)), 0.8) * (0.35 + 0.65 * u) * (0.4 + 0.6 * t);
+        outer.push([Math.cos(a) * r, Math.sin(a) * r]); inner.push([Math.cos(a) * (r - th), Math.sin(a) * (r - th)]);
+      }
+      c.beginPath(); c.moveTo(outer[0][0], outer[0][1]);
+      for (const pt of outer) c.lineTo(pt[0], pt[1]);
+      for (let i = inner.length - 1; i >= 0; i--) c.lineTo(inner[i][0], inner[i][1]);
+      c.closePath();
+      if (glow) { c.globalAlpha = Math.min(1, t * 1.6) * 0.85; c.fillStyle = q.color; c.fill(); c.lineWidth = 1.6; c.strokeStyle = q.color; c.globalAlpha *= 0.5; c.stroke(); }
+      else { c.globalAlpha = Math.min(1, t * 2) * 0.9; c.fillStyle = '#ffffff'; c.fill(); }
+    }
+    c.restore(); c.globalAlpha = 1;
+  },
   rune(g, x, y, r, col, a, rot, flat) {
     if (r <= 0.5 || a <= 0) return;
     g.save(); g.globalAlpha = a; g.translate(x, y); if (flat) g.scale(1, 0.3); g.rotate(rot);
@@ -253,7 +287,7 @@ const FXDRAW = {
       case 'repulsor': streak(14, 3, '#9ff7ff', 0.6); GFX.hot(g, x, y, 8 * fl, '#9ff7ff'); break;
       case 'photon': streak(16, 4, '#ffd76a', 0.6); GFX.hot(g, x, y, 10 * fl, '#ffd76a'); break;
       case 'solar': streak(20, 6, '#ffb03a', 0.55); GFX.hot(g, x, y, 15 * fl, '#ffd76a'); GFX.dot(g, x, y, 24, '#ff9b2f', 0.35); break;
-      case 'laser': streak(12, 2, '#ff3030', 0.9); GFX.hot(g, x, y, 5, '#ff4040', 0.9); break;
+      case 'laser': streak(18, 3.2, '#ff3030', 0.75); streak(10, 1.2, '#ffd0d0', 0.9); GFX.hot(g, x, y, 6 * fl, '#ff4040', 0.95); GFX.dot(g, x, y, 12, '#ff2020', 0.3); break;
       case 'missile': GFX.hot(g, x - sx * 4.5, y - sy * 4.5, 4.5 * fl, '#ffb03a'); break;
       case 'bite': { GFX.dot(g, x, y, 7, '#5fc8ff', 0.8); GFX.bolt(g, null, x - sx * 6, y - sy * 6, x + sx * 3, y + sy * 3, '#7fd8ff', { seed: Math.floor(p.t * 40), w: 0.5, branches: 1, depth: 3 }); break; }
       case 'web': GFX.dot(g, x, y, 6, '#ffffff', 0.25); break;
@@ -263,7 +297,7 @@ const FXDRAW = {
       case 'ring': { g.save(); g.translate(x, y); g.rotate(p.spin * 0.5); g.scale(1, 0.45); g.strokeStyle = '#4ab8ff'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 5, 0, TAU); g.stroke(); g.restore(); GFX.dot(g, x, y, 9, '#4ab8ff', 0.5); break; }
       case 'hex': { for (let i = 0; i < 4; i++) { const a = p.t * 9 + i * 1.57; GFX.dot(g, x + Math.cos(a) * 3, y + Math.sin(a) * 3, 4.5, '#ff2a4a', 0.7); } GFX.hot(g, x, y, 6 * fl, '#ff4a6a'); break; }
       case 'doombolt': { GFX.hot(g, x, y, 9 * fl, '#3aff7a'); streak(12, 3, '#3aff7a', 0.5); if (Math.floor(p.t * 30) % 2) GFX.bolt(g, null, x, y, x + U.rnd(-8, 8), y + U.rnd(-8, 8), '#8affb0', { seed: U.rint(1, 999), w: 0.45, branches: 0, depth: 3 }); break; }
-      case 'witchfire': { for (let i = 0; i < 3; i++) GFX.dot(g, x - sx * i * 2.5 + Math.sin(p.t * 20 + i) * 1.2, y - sy * i * 2.5 - i * 0.8, 6 - i * 1.4, i ? '#b8ff5a' : '#3aff7a', 0.8); GFX.hot(g, x, y, 4, '#d8ffd0', 0.9); break; }
+      case 'witchfire': { for (let i = 0; i < 5; i++) GFX.dot(g, x - sx * i * 3 + Math.sin(p.t * 20 + i) * 1.4, y - sy * i * 3 - i * 1.1, 8 - i * 1.4, i % 2 ? '#b8ff5a' : '#3aff7a', 0.85 - i * 0.1); GFX.hot(g, x, y, 6 * fl, '#d8ffd0', 0.95); GFX.dot(g, x, y, 16, '#3aff7a', 0.3); break; }
       case 'power': { GFX.hot(g, x, y, 12 * fl, '#b48aff'); GFX.dot(g, x, y, 20, '#ff7ad9', 0.3); for (let i = 0; i < 3; i++) { const a = p.t * 12 + i * 2.1; GFX.dot(g, x + Math.cos(a) * 6, y + Math.sin(a) * 6, 3, '#e0c0ff', 0.8); } break; }
       case 'cosmic': { GFX.hot(g, x, y, 11 * fl, '#ffe27a'); GFX.starburst(g, x, y, 1.5, 9, 4, p.t * 4, '#fff3c0', 0.8); GFX.dot(g, x, y, 16, '#9ff7ff', 0.3); break; }
       case 'fire': { GFX.hot(g, x, y, 9 * fl, '#ffb03a'); GFX.dot(g, x - sx * 5, y - sy * 5, 7, '#ff6a1f', 0.6); GFX.dot(g, x - sx * 10, y - sy * 10 - 2, 5, '#ff3a1a', 0.4); break; }
@@ -315,9 +349,19 @@ const FXDRAW = {
       GFX.dot(g, a.x + a.w / 2, a.y + a.h * 0.6, a.w * 0.9, '#c8102e', fade * 0.5);
     } else GFX.dot(g, a.x + a.w / 2, a.y + a.h / 2, Math.max(a.w, a.h) * 0.7, col, Math.max(0, 0.6 - t));
   },
-  STRIKE_COL: { lightning: '#9fdcff', doom: '#3aff7a', pillar: '#ffe27a', spikes: '#5be38a', fist: '#6a92ff', curse: '#3aff7a' },
+  STRIKE_COL: { lightning: '#9fdcff', odin: '#ffd76a', doom: '#3aff7a', pillar: '#ffe27a', spikes: '#5be38a', fist: '#6a92ff', curse: '#3aff7a' },
+  /* the tongues of a witchfire eruption, as one path (solid and light passes share it) */
+  flames(c, s, fl, sc, rise, fade) {
+    const rnd = U.seeded(s.seed), n = 7;
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1) - 0.5, bx = s.x + u * s.w * 1.1, h = (34 + rnd() * 56) * (1 - Math.abs(u) * 0.9) * rise * (0.5 + fade * 0.5) * sc, bw = (4.5 + rnd() * 3) * sc;
+      const sway = Math.sin(s.t * 0.45 + i * 1.7) * 5 * sc;
+      c.moveTo(bx - bw, fl); c.quadraticCurveTo(bx - bw * 1.1, fl - h * 0.55, bx + sway, fl - h); c.quadraticCurveTo(bx + bw * 1.1, fl - h * 0.55, bx + bw, fl); c.closePath();
+    }
+  },
   strike(c, s, bt) {
-    const fl = bt.stage.floor, warn = s.t < s.hitAt, k = (s.t - s.hitAt) / 16;
+    const fl = bt.stage.floor, warn = s.t < s.hitAt, k = (s.t - s.hitAt) / (s.dur || 16);
     if (s.style === 'fist') {
       const y = warn ? -40 + (s.t / s.hitAt) * (fl - 30) : fl - 24;
       if (!warn && k > 1) return;
@@ -337,33 +381,43 @@ const FXDRAW = {
         c.strokeStyle = '#5be38a'; c.lineWidth = 0.3; c.beginPath(); c.moveTo(sx + 1, fl); c.lineTo(sx + s.w / 14 + (i - 3) * 0.6, fl - h + 1); c.stroke();
       }
       c.globalAlpha = 1;
-    } else if (s.style === 'lightning' || s.style === 'doom') {
+    } else if (s.style === 'lightning' || s.style === 'doom' || s.style === 'odin') {
       if (k < 0.6) { const pts = GFX.boltPts(s.x, -30, s.x, fl, 0.12, U.seeded(s.seed + Math.floor(s.t / 2)), 6); GFX.strokePts(c, pts, 1.1, '#ffffff', 1 - k); }
-    } else if (s.style === 'pillar' || s.style === 'curse') {
-      c.globalAlpha = Math.max(0, 0.9 - k); c.fillStyle = '#ffffff'; c.fillRect(s.x - s.w * 0.12, s.style === 'curse' ? fl - 90 : -30, s.w * 0.24, s.style === 'curse' ? 90 : fl + 30); c.globalAlpha = 1;
+    } else if (s.style === 'curse') {
+      const rise = Math.min(1, (s.t - s.hitAt) / 5), fade = Math.max(0, 1 - k);
+      c.globalAlpha = fade * 0.95; FXDRAW.flames(c, s, fl, 0.55, rise, fade); c.fillStyle = '#f2ffe8'; c.fill(); c.globalAlpha = 1;
+    } else if (s.style === 'pillar') {
+      c.globalAlpha = Math.max(0, 0.9 - k); c.fillStyle = '#ffffff'; c.fillRect(s.x - s.w * 0.12, -30, s.w * 0.24, fl + 30); c.globalAlpha = 1;
     }
   },
   strikeGlow(g, s, bt) {
-    const fl = bt.stage.floor, warn = s.t < s.hitAt, col = FXDRAW.STRIKE_COL[s.style] || '#ffffff', k = (s.t - s.hitAt) / 16;
+    const fl = bt.stage.floor, warn = s.t < s.hitAt, col = FXDRAW.STRIKE_COL[s.style] || '#ffffff', k = (s.t - s.hitAt) / (s.dur || 16);
     if (warn) {
       const u = s.t / s.hitAt;
-      if (s.style === 'lightning' || s.style === 'doom') { GFX.dot(g, s.x, fl, s.w * (0.8 + u), col, 0.25 + u * 0.4); GFX.dot(g, s.x, -6, 40, col, 0.25 * u + (Math.random() < 0.15 ? 0.3 : 0)); }
-      else if (s.style === 'pillar' || s.style === 'curse') FXDRAW.rune(g, s.x, fl - 1, s.w * (0.6 + u * 0.6), col, 0.4 + u * 0.6, s.t * 0.06, true);
+      if (s.style === 'lightning' || s.style === 'doom' || s.style === 'odin') { GFX.dot(g, s.x, fl, s.w * (0.8 + u), col, 0.25 + u * 0.4); GFX.dot(g, s.x, -6, 40, col, 0.25 * u + (Math.random() < 0.15 ? 0.3 : 0)); }
+      else if (s.style === 'curse') { FXDRAW.rune(g, s.x, fl - 1, s.w * (0.7 + u * 0.7), col, 0.5 + u * 0.5, s.t * 0.08, true); FXDRAW.rune(g, s.x, fl - 1, s.w * (0.45 + u * 0.3), '#b8ff5a', u, -s.t * 0.12, true); GFX.dot(g, s.x, fl - 10, s.w * (0.6 + u), col, u * 0.35); }
+      else if (s.style === 'pillar') FXDRAW.rune(g, s.x, fl - 1, s.w * (0.6 + u * 0.6), col, 0.4 + u * 0.6, s.t * 0.06, true);
       else if (s.style === 'spikes') GFX.dot(g, s.x, fl, s.w, col, 0.3 + u * 0.4);
       else if (s.style === 'fist') GFX.dot(g, s.x, fl, s.w, '#6a92ff', u * 0.35);
       return;
     }
     const fade = Math.max(0, 1 - k);
-    if (s.style === 'lightning' || s.style === 'doom') {
-      if (k < 0.6) GFX.bolt(g, null, s.x, -30, s.x, fl, col, { seed: s.seed + Math.floor(s.t / 2), w: 1.6, a: 1 - k, branches: 3, rough: 0.12, depth: 6 });
-      GFX.hot(g, s.x, fl - 4, 26 * fade, col, fade); GFX.dot(g, s.x, fl, 40, col, fade * 0.5);
-    } else if (s.style === 'pillar' || s.style === 'curse') {
-      const top = s.style === 'curse' ? fl - 90 : -30;
+    if (s.style === 'lightning' || s.style === 'doom' || s.style === 'odin') {
+      const odin = s.style === 'odin';
+      if (k < 0.6) GFX.bolt(g, null, s.x, -30, s.x, fl, col, { seed: s.seed + Math.floor(s.t / 2), w: odin ? 2.2 : 1.6, a: 1 - k, branches: odin ? 5 : 3, rough: 0.12, depth: 6 });
+      if (odin && k < 0.4) GFX.bolt(g, null, s.x + 6, -30, s.x - 4, fl, '#bff6ff', { seed: s.seed * 3 + Math.floor(s.t / 2), w: 1, a: (1 - k) * 0.7, branches: 2, rough: 0.16, depth: 5 });
+      GFX.hot(g, s.x, fl - 4, (odin ? 34 : 26) * fade, col, fade); GFX.dot(g, s.x, fl, odin ? 56 : 40, col, fade * 0.5);
+      if (odin) GFX.ring(g, s.x, fl - 2, 10 + (1 - fade) * 40, 1.4, '#fff3b0', fade * 0.8);
+    } else if (s.style === 'curse') {
+      const rise = Math.min(1, (s.t - s.hitAt) / 5);
+      g.save(); g.globalAlpha = fade; FXDRAW.flames(g, s, fl, 1, rise, fade); g.fillStyle = col; g.fill(); g.globalAlpha = fade * 0.7; FXDRAW.flames(g, s, fl, 0.7, rise, fade); g.fillStyle = '#b8ff5a'; g.fill(); g.restore();
+      GFX.hot(g, s.x, fl - 6, s.w * 1.5 * fade, col, fade); FXDRAW.rune(g, s.x, fl - 1, s.w * 1.4, col, fade, s.t * 0.08, true);
+    } else if (s.style === 'pillar') {
+      const top = -30;
       const gr = g.createLinearGradient(s.x - s.w, 0, s.x + s.w, 0);
       gr.addColorStop(0, U.rgba(col, 0)); gr.addColorStop(0.35, U.rgba(col, 0.55 * fade)); gr.addColorStop(0.5, U.rgba('#ffffff', 0.9 * fade)); gr.addColorStop(0.65, U.rgba(col, 0.55 * fade)); gr.addColorStop(1, U.rgba(col, 0));
       g.fillStyle = gr; g.fillRect(s.x - s.w, top, s.w * 2, fl - top);
       GFX.hot(g, s.x, fl - 4, s.w * 1.4 * fade, col, fade);
-      if (s.style === 'curse') for (let i = 0; i < 5; i++) GFX.dot(g, s.x + Math.sin(s.t * 0.5 + i * 2) * s.w * 0.4, fl - ((s.t * 3 + i * 18) % 90), 6, '#b8ff5a', fade * 0.8);
     } else if (s.style === 'spikes') GFX.dot(g, s.x, fl - 6, s.w * 1.2, col, fade * 0.6);
     else if (s.style === 'fist') GFX.dot(g, s.x, fl - 6, s.w * 1.4, '#ffffff', fade * 0.4);
   },

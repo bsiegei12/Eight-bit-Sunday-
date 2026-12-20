@@ -52,7 +52,8 @@ const GFX = (() => {
   /* add the light layer (and its blurred copies) onto the screen */
   function bloom(c = ctx, amt = 1) {
     if (!used) return; used = false;
-    const q = Q[quality];
+    const q = Q[quality], gk = typeof Game !== 'undefined' && Game.settings ? Game.settings.glow ?? 1 : 1;
+    amt *= gk;
     if (q.bloom) {
       let src = gl;
       for (const o of oct) { o.x.globalCompositeOperation = 'copy'; o.x.imageSmoothingEnabled = true; o.x.drawImage(src, 0, 0, o.c.width, o.c.height); src = o.c; }
@@ -65,7 +66,7 @@ const GFX = (() => {
       g.globalAlpha = 1;
     }
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true;
-    c.globalAlpha = 1; c.drawImage(gl, 0, 0, bw, bh);
+    c.globalAlpha = Math.min(1, gk); if (gk > 0) c.drawImage(gl, 0, 0, bw, bh);
     c.restore();
   }
 

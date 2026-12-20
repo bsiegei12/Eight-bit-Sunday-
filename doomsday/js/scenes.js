@@ -203,7 +203,7 @@ class EndingScene {
 
 /* ---------------- how the screens connect ---------------- */
 const Flow = {
-  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, even: false, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier' },
+  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, even: false, timer: 99, hpPct: 100, power: 0, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier' },
   cyc(list, v, d) { const i = Math.max(0, list.indexOf(v)); return list[(i + d + list.length) % list.length]; },
   menu(i = 0) { Game.go(new MainMenu(i)); },
   demo() {
@@ -248,6 +248,9 @@ const Flow = {
       { label: () => 'CPU LEVEL: ' + c.level.toUpperCase(), lr: d => { c.level = this.cyc(['easy', 'normal', 'hard', 'legend'], c.level, d); }, dis: () => c.p2human },
       { label: () => 'ROUNDS: BEST OF ' + c.rounds, lr: d => { c.rounds = this.cyc([1, 3, 5], c.rounds, d); } },
       { label: () => 'POWER SCALING: ' + (c.even ? 'EVEN FIGHT' : 'REALISTIC'), lr: () => { c.even = !c.even; } },
+      { label: () => 'TIMER: ' + (c.timer ? c.timer + ' SECONDS' : 'NONE'), lr: d => { c.timer = this.cyc([30, 60, 99, 0], c.timer ?? 99, d); } },
+      { label: () => 'HEALTH: ' + (c.hpPct || 100) + '%', lr: d => { c.hpPct = this.cyc([50, 75, 100, 150, 200], c.hpPct || 100, d); } },
+      { label: () => 'STARTING POWER: ' + ({ 0: 'EMPTY', 50: 'HALF', 100: 'FULL' }[c.power || 0]), lr: d => { c.power = this.cyc([0, 50, 100], c.power || 0, d); } },
       { label: 'CHOOSE FIGHTERS', ok: () => this.versusPick() },
     ], () => this.menu(1), () => (c.even ? 'EVEN FIGHT: EVERYONE FIGHTS ON THE SAME POWER TIER, SO ONLY SKILL AND MOVES MATTER. ' : 'REALISTIC: EVERY FIGHTER HAS THEIR TRUE POWER TIER, FROM STREET LEVEL TO BEYOND. A COSMIC BEING WILL CRUSH A STREET-LEVEL HERO. ')
       + (c.p2human ? 'TWO PLAYERS: P1 USES W A S D WITH F G H R, P2 THE ARROWS WITH J K L I. GAMEPADS WORK TOO.' : 'PICK YOUR FIGHTER, THEN WHO THE CPU PLAYS.')));
@@ -260,7 +263,7 @@ const Flow = {
   versusStage() { Game.go(new StageSelect(id => { this.c.stage = id; this.versusGo(); }, () => this.versusPick())); },
   versusGo() {
     const c = Object.assign({}, this.c);
-    Game.go(new BattleScene(() => ({ stage: c.stage, mode: new VersusMode({ p1: c.p1, p2: c.p2, p2human: c.p2human, level: c.level, rounds: c.rounds, stage: c.stage, even: !!c.even }) }), { kind: 'versus', menu: 1 }));
+    Game.go(new BattleScene(() => ({ stage: c.stage, mode: new VersusMode({ p1: c.p1, p2: c.p2, p2human: c.p2human, level: c.level, rounds: c.rounds, stage: c.stage, even: !!c.even, timer: c.timer ?? 99, hpPct: c.hpPct || 100, power: c.power || 0 }) }), { kind: 'versus', menu: 1 }));
   },
 
   /* incursion */

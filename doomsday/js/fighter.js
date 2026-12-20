@@ -51,7 +51,7 @@ class Fighter {
     this.air = this.def.airJumps; this.flyE = 1.2; this.coyote = 0; this.dropT = 0;
     this.act = null; this.combo = 0; this.hitstun = 0; this.freeze = 0; this.inv = 0; this.flashT = 0;
     this.guard = false; this.cd = { spc: 0, pow: 0, roll: 0 }; this.bareT = 0; this.armorT = 0; this.lastHit = 9; this.held = 0;
-    this.st = { web: 0, shock: 0, time: 0, bubble: 0, slow: 0, burn: 0, shrink: 0, invis: 0, binary: 0, giant: 0, tiny: 0, bind: 0, lift: 0, void: 0 };
+    this.st = { web: 0, shock: 0, time: 0, bubble: 0, slow: 0, burn: 0, shrink: 0, invis: 0, binary: 0, giant: 0, tiny: 0, bind: 0, lift: 0, void: 0, odin: 0 };
     this.pend = 0; this.scale = 1; this.alpha = 1;
     this.minion = !!o.minion; this.owner = o.owner || null; this.life = o.life; this.decoy = !!o.decoy;
     this.boss = !!o.boss; this.tag = o.tag || '';
@@ -70,11 +70,11 @@ class Fighter {
   stunned() { return this.st.web > 0 || this.st.shock > 0 || this.st.bind > 0 || this.st.lift > 0 || this.held2() || this.held > 0; }
   dmgMul() {
     let m = this.atk;
-    if (this.st.binary) m *= 1.5; if (this.st.giant) m *= 1.7; if (this.st.shrink) m *= 0.5;
+    if (this.st.binary) m *= 1.5; if (this.st.giant) m *= 1.7; if (this.st.shrink) m *= 0.5; if (this.st.odin) m *= 1.2;
     if (this.def.passive === 'rage') m *= 1 + 0.55 * (1 - this.hp / this.maxHp);
     return m;
   }
-  defMul() { let m = this.arm; if (this.st.giant) m *= 0.5; if (this.st.invis) m *= 0.5; if (this.st.binary) m *= 0.8; return m; }
+  defMul() { let m = this.arm; if (this.st.giant) m *= 0.5; if (this.st.invis) m *= 0.5; if (this.st.binary) m *= 0.8; if (this.st.odin) m *= 0.85; return m; }
   spdMul() { let m = 1; if (this.st.slow) m *= 0.55; if (this.st.binary) m *= 1.2; if (this.st.giant) m *= 0.88; return m; }
   armored() { return this.armorT > 0 || this.st.giant > 0 || this.st.binary > 0; }
   actionable() { return this.alive && this.state !== 'hurt' && !this.stunned() && !this.act; }
@@ -312,6 +312,7 @@ class Fighter {
       }
     }
     if (s.burn > 0 && this.alive) { this.hp -= 2.2 * DT; if (Math.random() < 0.5) bt.fx.puff(this.x + U.rnd(-4, 4), this.cy + U.rnd(-6, 8), U.pick(['#ffb03a', '#ff6a1f', '#ffe066'])); if (this.hp <= 0) this.ko(null, bt); }
+    if (s.odin > 0 && Math.random() < 0.3) { const a = U.rnd(0, TAU), r = this.h * 0.5; bt.fx.bolt(this.x + Math.cos(a) * r * 0.4, this.cy + Math.sin(a) * r, this.x + Math.cos(a) * r, this.cy + Math.sin(a) * r * 1.3, U.pick(['#ffe27a', '#bff6ff', '#ffffff']), 0.1, 0.6); }
     if (s.binary > 0 && Math.random() < 0.6) bt.fx.puff(this.x + U.rnd(-6, 6), this.cy + U.rnd(-10, 10), U.pick(['#ffd76a', '#fff3b0', '#ff9b2f']));
     if (s.shock > 0 && Math.random() < 0.4) bt.fx.bolt(this.x + U.rnd(-6, 6), this.cy + U.rnd(-9, 3), this.x + U.rnd(-6, 6), this.cy + U.rnd(-3, 9), '#7fd8ff', 0.08, 0.5);
     if (s.lift > 0 && Math.random() < 0.6) bt.fx.puff(this.x + U.rnd(-8, 8), this.cy + U.rnd(-10, 10), U.pick(['#ff2a4a', '#c8102e', '#ff6a8a']));
@@ -387,14 +388,20 @@ class Fighter {
     const def = this.drawDef(), m = this.act && this.act.m, charging = !!(m && this.act.kind !== 'melee' && this.act.t < (this.act.wind || 12) + 8);
     const o = { glow: true, t: this.t, bare: this.bareT > 0, kin: this.kin, power: charging, powerC: m && (m.color || (m.pk && TRAIL[m.pk] && TRAIL[m.pk][0]) || def.look.handGlow) || '#ffffff' };
     if (this.st.binary > 0) o.aura = 'binary';
+    else if (this.st.odin > 0) o.aura = 'odin';
     else if (this.def.passive === 'rage' && this.hp < this.maxHp * 0.5 && this.alive) o.aura = 'rage';
     if (this.state === 'ko') { o.aura = null; o.power = false; }
     g.save(); g.globalAlpha = a; this.place(g);
     SPR.draw(g, def, this.rig, o);
-    if (this.st.binary > 0 || this.def.id === 'ged' || this.voidT > 0) { g.globalAlpha = a * (this.st.binary > 0 ? 0.32 : 0.18); SPR.draw(g, def, this.rig, { t: this.t, bare: o.bare, tint: this.voidT > 0 ? '#ff2050' : this.def.id === 'ged' ? '#ffe9a0' : '#ffd76a' }); }
+    if (this.st.binary > 0 || this.st.odin > 0 || this.def.id === 'ged' || this.voidT > 0) {
+      const odin = this.st.odin > 0 && !(this.st.binary > 0);
+      g.globalAlpha = a * (this.st.binary > 0 ? 0.32 : odin ? 0.2 + Math.sin(this.t * 10) * 0.06 : this.def.id === 'ged' ? 0.05 : 0.18);
+      SPR.draw(g, def, this.rig, { t: this.t, bare: o.bare, tint: this.voidT > 0 ? '#ff2050' : odin ? '#ffe27a' : this.def.id === 'ged' ? '#ffe9a0' : '#ffd76a' });
+    }
     if (this.decoy) { g.globalAlpha = a * 0.3; SPR.draw(g, def, this.rig, { t: this.t, bare: o.bare, tint: '#5be38a' }); }
     g.restore();
     const x = this.x, cy = this.cy, h = this.h, s = this.st;
+    if (s.odin > 0 && this.alive) { GFX.dot(g, x, cy, h * 0.95, '#ffd76a', 0.16 * a); GFX.ring(g, x, cy, h * 0.7 + Math.sin(this.t * 6) * 2, 0.8, '#fff3b0', 0.35 * a); }
     if (this.fieldFx > 0) { const k = this.fieldFx / 0.45; FXDRAW.rune(g, x, cy, h * 0.8, '#5dff9a', k * 0.8, this.t, false); GFX.dot(g, x, cy, h, '#3aff7a', k * 0.28); }
     else if (this.def.passive === 'field' && this.fieldT <= 0 && this.alive && !this.minion) GFX.ring(g, x, cy, h * 0.62, 0.6, '#5dff9a', 0.12 + Math.sin(this.t * 3) * 0.05);
     if (s.time > 0) FXDRAW.rune(g, x, cy, h * 0.62, '#3dff9a', Math.min(1, s.time * 2), this.t * 0.6, false);

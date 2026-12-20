@@ -35,9 +35,22 @@ const MOVES = {
   pose: { update: (f, a) => { a.t++; f.vx *= 0.9; return a.t < a.dur; } },
 };
 
+/* the colour of a fighter's swing trail: their weapon or their power */
+const SLASH_COL = { thor: '#9fe8ff', cap: '#cfe0ff', wolverine: '#eef6ff', panther: '#b78cff', hulk: '#a8ff7a', thing: '#ffb46a', shangchi: '#ffd25a', widow: '#8fd0ff', spidey: '#ff8a8a',
+  hela: '#5dff9a', thanos: '#c99cff', sentry: '#ffe9a0', ged: '#ffe9a0', marvel: '#ffd76a', doom: '#5dff9a', doombot: '#9ff7ff', lwitch: '#5dff9a', ultron: '#ff6a6a', drone: '#ff6a6a', torch: '#ffb03a', kang: '#b8a0ff' };
+function swingFx(f, h, bt) {
+  const k = f.scale * (f.big ? 1.3 : 1), col = SLASH_COL[f.def.id] || f.def.look.handGlow || '#dfe9ff', claws = f.def.id === 'wolverine' && !f.bareT ? 1 : 0;
+  const reach = h.reach ? h.reach * 0.6 : 0, heavy = h.heavy ? 1.2 : 1;
+  const S = {
+    jab: [4 + reach, -21, 13, -0.75, 0.55], cross: [4 + reach, -22, 15, -1.15, 0.75],
+    kick: [2, -13, 16, 1.5, -0.95], slam: [6, -22, 21, -2.4, 0.95], airk: [0, -14, 15, -1.3, 1.35], upper: [4, -16, 17, 1.4, -1.6],
+  }[h.a] || [4, -20, 14, -0.9, 0.7];
+  bt.fx.slash(f, S[0] * k, S[1] * k, S[2] * k * heavy, S[3], S[4], col, { claws, life: h.heavy ? 0.2 : 0.15, w: S[2] * k * heavy * (h.heavy ? 0.4 : 0.3) });
+}
 MOVES.melee.update = (f, a, bt) => {
   const h = a.hit; a.t++;
   if (a.t === 1) { f.vx = f.face * (h.lunge || 0) + (f.onGround ? 0 : f.vx * 0.6); SND.sfx('whiff'); }
+  if (a.t === h.s) swingFx(f, h, bt);
   a.frame = a.t > h.s ? 1 : 0;
   if (a.t > h.s && a.t <= h.s + h.act) {
     const n = strikeBox(bt, f, boxOf(f, h.hb), a.set, { dmg: h.dmg, kb: h.kb, st: h.st, heavy: h.heavy, shake: h.shake });
@@ -166,7 +179,7 @@ MOVES.strike = {
   },
 };
 MOVES.storm = {
-  start: (f, m) => ({ anim: 'power', dur: Math.round(m.n * m.every * 60) + 24, k: 0, move: true }),
+  start: (f, m) => { if (m.buff) f.st[m.buff.status] = m.buff.time; return { anim: 'power', dur: Math.round(m.n * m.every * 60) + 24, k: 0, move: true }; },
   update(f, a, bt) {
     const m = a.m; a.t++;
     const every = Math.max(1, Math.round(m.every * 60));
@@ -205,7 +218,7 @@ MOVES.nova = {
     if (a.t < a.wind) bt.fx.converge(f.x, f.cy, U.pick(['#ffe27a', '#ffffff', '#9ff7ff']));
     if (a.t === 1) bt.fx.rune(f.x, f.cy, 40, '#ffe27a', 1.2, false);
     if (a.t === a.wind) {
-      bt.flash('#fff6d0', 0.8); bt.shake(12); SND.sfx('boom'); SND.sfx('thunder'); bt.fx.explosion(f.x, f.cy, 60, '#ffe27a'); bt.fx.ring(f.x, f.cy, 120, '#9ff7ff', 0.6, 4);
+      bt.flash('#fff6d0', 0.7, 0.62); bt.shake(12); SND.sfx('boom'); SND.sfx('thunder'); bt.fx.explosion(f.x, f.cy, 60, '#ffe27a'); bt.fx.ring(f.x, f.cy, 120, '#9ff7ff', 0.6, 4);
       for (const e of enemiesOf(bt, f)) e.hurt(f, { dmg: m.dmg, kb: [320, -260], st: 30, unblock: true, heavy: true, dir: U.sign(e.x - f.x) }, bt);
     }
     if (a.t >= a.wind + 30) return false;
@@ -284,7 +297,7 @@ MOVES.summon = {
       for (let i = 0; i < mine.length + ids.length - 6; i++) mine[i].vanish(bt);
       ids.forEach((id, i) => {
         const x = U.clamp(f.x + (i % 2 ? 1 : -1) * (22 + i * 12), bt.stage.left + 12, bt.stage.right - 12);
-        const s = bt.spawn(id, { team: f.team, x, y: f.y - 2, face: f.face, minion: true, owner: f, life: m.life, hpMul: m.hpMul, decoy: m.decoy, level: f.human >= 0 ? 'hard' : f.level });
+        const s = bt.spawn(id, { team: f.team, x, y: f.y - 2, face: f.face, minion: true, owner: f, life: m.life, hpMul: m.hpMul, atkMul: m.atkMul, decoy: m.decoy, level: f.human >= 0 ? 'hard' : f.level });
         s.inv = 30; s.vy = -150;
         if (m.who === 'heroes') bt.fx.portal(x, f.y - 16, '#ff9b2f');
         bt.fx.burst(x, f.y - 14, m.who === 'heroes' ? '#ffd23a' : m.decoy ? '#5be38a' : m.who === 'lwitch' ? '#3aff7a' : '#9ff7ff', 12);
@@ -479,13 +492,18 @@ class Area {
 }
 
 class Strike {
-  constructor(o) { Object.assign(this, { t: 0, w: 18, delay: 0.4, kb: [60, -220], st: 24 }, o); this.set = new Set(); this.hitAt = Math.round(this.delay * 60); this.seed = U.rint(1, 9999); }
+  constructor(o) { Object.assign(this, { t: 0, w: 18, delay: 0.4, kb: [60, -220], st: 24 }, o); this.set = new Set(); this.hitAt = Math.round(this.delay * 60); this.seed = U.rint(1, 9999); this.dur = this.style === 'curse' ? 34 : 16; }
   update(bt) {
     this.t++;
+    const fl0 = bt.stage.floor;
+    if (this.style === 'curse') {
+      if (this.t < this.hitAt && this.t % 2) bt.fx.converge(this.x + U.rnd(-6, 6), fl0 - U.rnd(6, 30), U.pick(['#3aff7a', '#b8ff5a']));
+      else if (this.t >= this.hitAt && this.t < this.hitAt + this.dur - 8 && this.t % 2) bt.fx.embers(this.x + U.rnd(-this.w * 0.4, this.w * 0.4), fl0 - U.rnd(10, 70), 1, U.pick(['#3aff7a', '#b8ff5a', '#eaffd8']), 50);
+    }
     if (this.t === this.hitAt) {
-      SND.sfx(this.style === 'lightning' || this.style === 'doom' || this.style === 'pillar' ? 'thunder' : this.style === 'fist' ? 'boom' : 'dark');
+      SND.sfx(this.style === 'lightning' || this.style === 'odin' || this.style === 'doom' || this.style === 'pillar' ? 'thunder' : this.style === 'fist' ? 'boom' : 'dark');
       bt.shake(this.style === 'fist' ? 8 : 4);
-      if (this.style !== 'spikes') bt.flash(this.style === 'doom' || this.style === 'curse' ? '#3aff7a' : '#ffffff', 0.08);
+      if (this.style !== 'spikes') bt.flash(this.style === 'doom' || this.style === 'curse' ? '#3aff7a' : this.style === 'odin' ? '#ffe9a0' : '#ffffff', 0.12, this.style === 'odin' || this.style === 'lightning' ? 0.2 : 0.28);
       const fl = bt.stage.floor;
       bt.fx.dust(this.x, fl, 5); bt.fx.shock(this.x, fl, this.w, FXDRAW.STRIKE_COL[this.style] || '#ffffff');
       if (this.style === 'fist') { bt.fx.debris(this.x, fl - 2, 10); bt.fx.crack(this.x, fl, this.w * 1.4); }
@@ -500,7 +518,7 @@ class Strike {
         if (U.overlap(box, e.hurtbox())) { this.set.add(e); e.hurt(this.owner, { dmg: this.dmg, kb: this.kb, st: this.st, heavy: true, unblock: this.unblock, dir: U.sign(e.x - this.x), fx: this.x }, bt); }
       }
     }
-    return this.t < this.hitAt + 16;
+    return this.t < this.hitAt + this.dur;
   }
   draw(ctx, bt) { FXDRAW.strike(ctx, this, bt); }
   drawGlow(g, bt) { FXDRAW.strikeGlow(g, this, bt); }

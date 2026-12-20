@@ -5,8 +5,11 @@
 const Game = (() => {
   const view = document.getElementById('game');
   const ctx = GFX.init(view);
-  const settings = Object.assign({ shake: true, gfx: 'high', flash: true, zoom: true }, Store.get('settings', {}));
+  const DEFAULTS = { gfx: 'high', autoGfx: true, glow: 1, fx: 'high', shake: 1, flash: true, zoom: true, fps: false,
+    nums: true, tags: true, impact: true, cutin: 'full', speed: 1 };
+  const settings = Object.assign({}, DEFAULTS, Store.get('settings', {}));
   if (!GFX.Q[settings.gfx]) settings.gfx = 'high';
+  if (settings.shake === true) settings.shake = 1; else if (settings.shake === false) settings.shake = 0;
   delete settings.crt;
   let toastT = 0, toastMsg = '', crash = null, cssW = 0, cssH = 0;
 
@@ -25,7 +28,7 @@ const Game = (() => {
   function watch(ms, gap) {
     ema += (ms - ema) * 0.05;
     if (gap > 0 && gap < 250) gapE += (gap - gapE) * 0.03;
-    if (window.__noAutoGfx || GFX.quality === 'low') return;
+    if (window.__noAutoGfx || settings.autoGfx === false || GFX.quality === 'low') return;
     /* slow when drawing itself takes long, or when the graphics card holds frames back (well under 40 fps) */
     slowT = ema > 15 || gapE > 28 ? slowT + 1 : Math.max(0, slowT - 2);
     if (slowT > 180) { auto = GFX.quality === 'high' ? 'medium' : 'low'; slowT = 0; ema = 8; gapE = 16.7; resize(); }
@@ -35,6 +38,8 @@ const Game = (() => {
     settings, scene: null, ctx, view,
     save() { Store.set('settings', settings); },
     setGfx(q) { settings.gfx = q; auto = null; G.save(); resize(); },
+    resetSettings() { for (const k in settings) delete settings[k]; Object.assign(settings, DEFAULTS); auto = null; G.save(); resize(); },
+    get autoQuality() { return auto; },
     go(s) { if (G.scene && G.scene.exit) G.scene.exit(); G.scene = s; if (s.enter) s.enter(); },
     toast(msg) { toastMsg = msg; toastT = 1.6; },
     pause() { if (G.scene && G.scene.pause) G.scene.pause(); },
@@ -83,12 +88,19 @@ const Game = (() => {
       FONT.draw(ctx, toastMsg, W / 2, 6.5, { c: '#ffd23a', a: 'center' });
       ctx.globalAlpha = 1;
     }
+    if (settings.fps) {
+      const s = Math.round(fps) + ' FPS  ' + GFX.w + 'P ' + GFX.quality.toUpperCase();
+      GFX.rr(ctx, W - FONT.width(s, 1, true) - 8, H - 11, FONT.width(s, 1, true) + 6, 8, 2); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fill();
+      FONT.draw(ctx, s, W - 5, H - 9.5, { c: fps >= 50 ? '#5be38a' : fps >= 30 ? '#ffd23a' : '#ff5a5a', a: 'right', small: true });
+    }
   }
+  let fps = 60;
 
   let last = performance.now(), acc = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     const gap = now - last;
+    if (gap > 0 && gap < 500) fps += (1000 / gap - fps) * 0.05;
     acc += Math.min(0.1, Math.max(0, gap) / 1000); last = now;
     let n = 0;
     try {

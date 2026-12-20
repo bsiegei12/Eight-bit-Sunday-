@@ -27,7 +27,7 @@ class Brain {
       if (e.team === f.team || !e.alive) continue;
       const d = Math.abs(e.x - f.x) + Math.abs(e.cy - f.cy) * 1.4;
       if (e.st.invis > 0 && d > 50) continue;
-      const w = d * (e.decoy ? 1.4 : 1) * (e.human >= 0 ? (f.hero ? 0.5 : 0.85) : 1); // heroes in Doom Mode go for Doom himself
+      const w = d * (e.decoy ? 1.4 : 1) * (e.minion ? 1.35 : 1) * (e.human >= 0 ? (f.hero ? 0.5 : 0.85) : 1); // heroes in Doom Mode go for Doom himself
       if (w < bd) { bd = w; best = e; }
     }
     return best;

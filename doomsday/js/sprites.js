@@ -722,16 +722,16 @@ const SPR = (() => {
     }
     const aura = o.aura || L.aura;
     if (aura) {
-      const col = aura === 'flame' ? ['#ff8a1f', '#ffcf3a'] : aura === 'rage' ? ['#7aff4a', '#ff4a2a'] : aura === 'void' ? ['#ff2050', '#7a1aff'] : aura === 'sun' ? ['#ffd76a', '#fff3b0'] : aura === 'binary' ? ['#ffd76a', '#ff9b2f'] : aura === 'doom' ? ['#3aff7a', '#b8ffd0'] : ['#ffe27a', '#9ff7ff'];
+      const col = aura === 'flame' ? ['#ff8a1f', '#ffcf3a'] : aura === 'rage' ? ['#7aff4a', '#ff4a2a'] : aura === 'void' ? ['#ff2050', '#7a1aff'] : aura === 'sun' ? ['#ffd76a', '#fff3b0'] : aura === 'binary' ? ['#ffd76a', '#ff9b2f'] : aura === 'doom' ? ['#3aff7a', '#b8ffd0'] : aura === 'odin' ? ['#ffe27a', '#bff6ff'] : ['#ffe27a', '#9ff7ff'];
       const pts = aura === 'sun' ? [[S.shX, S.shY + b.torso * 0.4], [0, S.hipY], S.AF.h, S.F.k, S.K.k] : [[S.hx, S.hy], [S.shX, S.shY + b.torso * 0.4], [0, S.hipY], S.AF.h, S.AB.h, S.F.k, S.K.k, S.F.f, S.K.f, S.AF.e];
-      const strong = aura === 'flame' || aura === 'binary' || aura === 'gold' || aura === 'void' || aura === 'doom';
+      const strong = aura === 'flame' || aura === 'binary' || aura === 'gold' || aura === 'void' || aura === 'doom' || aura === 'odin';
       const rk = b === BUILD.big ? 0.75 : 1;
       pts.forEach((p, i) => {
         const fl = 0.75 + Math.sin(t * 9 + i * 1.7) * 0.25;
-        GFX.dot(g, p[0], p[1] - (aura === 'flame' ? 1.2 : 0), b.sh * rk * (strong ? 1.35 : 1.05) * fl, col[i % 2], aura === 'flame' ? 0.36 : strong ? 0.26 : 0.16);
+        GFX.dot(g, p[0], p[1] - (aura === 'flame' ? 1.2 : 0), b.sh * rk * (strong ? 1.35 : 1.05) * fl, col[i % 2], aura === 'flame' ? 0.36 : aura === 'gold' ? 0.13 : strong ? 0.26 : 0.16);
       });
       if (aura === 'flame') for (let i = 0; i < 4; i++) { const ph = (t * 1.6 + i / 4) % 1; GFX.dot(g, S.hx + Math.sin(t * 7 + i) * 2, S.hy - 2 - ph * 9, 2.6 * (1 - ph), '#ffb03a', 0.8 * (1 - ph)); }
-      if (aura === 'gold') GFX.dot(g, S.hx, S.hy, R * 3.2, '#fff3b0', 0.14);
+      if (aura === 'gold') { GFX.dot(g, S.hx, S.hy, R * 3.2, '#fff3b0', 0.1); g.save(); g.globalAlpha *= 0.55 + Math.sin(t * 2.4) * 0.15; g.strokeStyle = '#ffe9a0'; g.lineWidth = 0.7; g.beginPath(); g.arc(S.hx - R * 0.5, S.hy - R * 0.2, R * 2.1, 0, Math.PI * 2); g.stroke(); g.restore(); }
     }
     if (L.head === 'flame') GFX.dot(g, S.hx, S.hy - R * 0.4, R * 2.2, '#ffb03a', 0.45);
   }

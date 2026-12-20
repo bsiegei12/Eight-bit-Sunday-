@@ -10,7 +10,7 @@ const TIERS = {
   3: { name: 'POWERHOUSE', hp: 125, dmg: 1.05, def: 0.9, col: '#6aff8a' },
   4: { name: 'GODLIKE', hp: 150, dmg: 1.25, def: 0.8, col: '#ffd23a' },
   5: { name: 'COSMIC', hp: 180, dmg: 1.5, def: 0.7, col: '#ff8a3a' },
-  6: { name: 'BEYOND', hp: 250, dmg: 1.9, def: 0.55, col: '#ff4af0' },
+  6: { name: 'BEYOND', hp: 320, dmg: 2.3, def: 0.45, col: '#ff4af0' },
 };
 
 const ROSTER = [
@@ -33,13 +33,13 @@ const ROSTER = [
     ult: { name: 'UNIBEAM', kind: 'beam', src: 'chest', dur: 1.6, dmg: 3, tick: 5, h: 15, color: '#9ff7ff', kb: [90, -30] },
     quote: 'SUIT HELD UP. YOU DID NOT.' },
 
-  { id: 'thor', name: 'THOR', short: 'THOR', side: 'hero', role: 'GOD OF THUNDER', tier: 4, hpK: 1.05, blurb: 'An Asgardian god: Mjolnir returns to his hand and the storm answers his call.',
+  { id: 'thor', name: 'THOR', short: 'THOR', side: 'hero', role: 'WIELDER OF THE ODINFORCE', tier: 4, hpK: 1.29, dmgK: 1.18, blurb: 'The God of Thunder holding the Odinforce: Mjolnir returns to his hand and the storm answers his call.',
     build: 'normal', spd: 116, jump: 340, airJumps: 2, fly: true, melee: 'fist',
     look: { head: 'face', skin: '#f0c39a', hair: '#f2c84b', hairStyle: 'long', beard: '#dcae3c', torso: '#3a3f4e', torso2: '#2a2e38', pattern: 'armor', emblem: 'discs', emblemC: '#d9dee6',
       ua: '#f0c39a', fa: '#9aa3b0', glove: '#f0c39a', cuff: 0.62, belt: '#2a2e38', thigh: '#2a2e38', shin: '#2a2e38', boot: '#5a4630', cape: '#b3121d', capeLen: 2, weapon: 'hammer' },
     spc: { name: 'MJOLNIR THROW', kind: 'shot', anim: 'throw', pk: 'hammer', spd: 340, dmg: 9, kb: [170, -110], stun: 20, life: 1.4, ret: true, pierce: true, cd: 1.3, bare: true, sfx: 'whiff' },
     pow: { name: 'LIGHTNING STRIKE', kind: 'strike', anim: 'power', style: 'lightning', target: 'nearest', dmg: 12, delay: 0.45, w: 18, kb: [60, -230], stun: 26, cd: 2.8, sfx: 'thunder' },
-    ult: { name: 'GOD OF THUNDER', kind: 'storm', style: 'lightning', n: 12, every: 0.12, dmg: 9, kb: [60, -220] },
+    ult: { name: 'ODINFORCE', kind: 'storm', style: 'odin', n: 13, every: 0.11, dmg: 9, kb: [60, -230], buff: { status: 'odin', time: 6 } },
     quote: 'BRING ME A WORTHIER FOE!' },
 
   { id: 'hulk', name: 'HULK', short: 'HULK', side: 'hero', role: 'STRONGEST THERE IS', tier: 4, hpK: 1.15, defK: 0.95, passive: 'rage', blurb: 'Limitless strength that keeps climbing: the madder he gets, the harder he hits.',
@@ -191,8 +191,8 @@ const ROSTER = [
     look: { head: 'doom', hood: '#1f6b2f', mask: '#a8b0bb', eyes: '#14101c', glowEyes: '#5dff9a', torso: '#1f6b2f', torso2: '#1f6b2f', belt: '#6b4a2b', buckle: '#d8b23a', ua: '#8d949e', fa: '#a8b0bb', glove: '#a8b0bb',
       thigh: '#8d949e', shin: '#a8b0bb', boot: '#8d949e', cape: '#1a5a28', capeLen: 3, skirt: '#1f6b2f', skirtLen: 5, handGlow: '#3aff7a' },
     spc: { name: 'MYSTIC BLAST', kind: 'shot', anim: 'cast', pk: 'doombolt', spd: 330, dmg: 9, kb: [180, -80], stun: 18, life: 1.2, cd: 0.85, sfx: 'dark' },
-    pow: { name: 'DOOMBOT LEGION', kind: 'summon', who: 'doombot', n: 2, life: 14, hpMul: 1, cd: 9 },
-    ult: { name: 'WRATH OF DOOM', kind: 'storm', style: 'doom', n: 14, every: 0.1, dmg: 8, kb: [80, -220] },
+    pow: { name: 'DOOMBOT DOUBLE', kind: 'summon', who: 'doombot', n: 1, life: 8, hpMul: 0.6, atkMul: 0.45, cd: 10 },
+    ult: { name: 'WRATH OF DOOM', kind: 'storm', style: 'doom', n: 12, every: 0.1, dmg: 8, kb: [80, -220] },
     quote: 'DOOM DOES NOT LOSE. DOOM POSTPONES VICTORY.' },
 
   { id: 'thanos', name: 'THANOS', short: 'THANOS', side: 'villain', role: 'THE MAD TITAN', tier: 5, hpK: 1.1, blurb: 'Titan strength and the Infinity Gauntlet: Power, Space, and one terrible snap.',
@@ -240,22 +240,22 @@ const ROSTER = [
     quote: 'ON YOUR KNEES. ALL OF YOU.' },
 
   /* ---------------- unlockable ---------------- */
-  { id: 'ged', name: 'GOD EMPEROR DOOM', short: 'GOD DOOM', side: 'villain', role: 'LORD OF BATTLEWORLD', tier: 6, blurb: 'Doom, wielding the stolen power of the Beyonders. Nothing in the multiverse is above him.', unlock: 'ged',
+  { id: 'ged', name: 'GOD EMPEROR DOOM', short: 'GOD DOOM', side: 'villain', role: 'LORD OF BATTLEWORLD', tier: 6, hpK: 1.15, blurb: 'Doom, wielding the stolen power of the Beyonders. Nothing in the multiverse is above him.', unlock: 'ged',
     build: 'big', spd: 118, jump: 335, airJumps: 3, fly: true, melee: 'heavy', weight: 1.8, passive: 'field',
-    look: { head: 'doom', hood: '#f4f1e6', mask: '#e8c24a', eyes: '#9ff7ff', glowEyes: '#9ff7ff', crown: '#ffe27a', torso: '#f4f1e6', torso2: '#e6e0cc', pattern: 'robe', trim: '#e8c24a', belt: '#e8c24a',
-      ua: '#f4f1e6', fa: '#e6e0cc', glove: '#e8c24a', thigh: '#e6e0cc', shin: '#e6e0cc', boot: '#e8c24a', cape: '#f4f1e6', capeLen: 4, capeW: 10, capeIn: '#e8c24a', skirt: '#f4f1e6', skirtLen: 8, aura: 'gold', handGlow: '#9ff7ff' },
-    spc: { name: 'BEYONDER BOLT', kind: 'shot', anim: 'cast', pk: 'cosmic', n: 3, spread: 10, spd: 370, dmg: 10, kb: [200, -100], stun: 20, life: 1.3, cd: 1.0, sfx: 'dark' },
-    pow: { name: 'RESHAPE REALITY', kind: 'strike', anim: 'power', style: 'pillar', target: 'all', dmg: 12, delay: 0.5, w: 24, kb: [60, -280], stun: 26, cd: 3.2, sfx: 'thunder' },
-    ult: { name: 'I AM GOD', kind: 'nova', dmg: 34 },
+    look: { head: 'doom', hood: '#ebe4cf', mask: '#e8c24a', eyes: '#9ff7ff', glowEyes: '#9ff7ff', crown: '#ffe27a', torso: '#ebe4cf', torso2: '#d3c9a9', pattern: 'robe', trim: '#e8c24a', belt: '#e8c24a',
+      ua: '#ebe4cf', fa: '#d3c9a9', glove: '#e8c24a', thigh: '#d3c9a9', shin: '#d3c9a9', boot: '#e8c24a', cape: '#e2d9bd', capeLen: 4, capeW: 10, capeIn: '#b8862a', skirt: '#ebe4cf', skirtLen: 8, aura: 'gold', handGlow: '#9ff7ff' },
+    spc: { name: 'BEYONDER BOLT', kind: 'shot', anim: 'cast', pk: 'cosmic', n: 5, spread: 9, spd: 390, dmg: 10, kb: [210, -100], stun: 20, life: 1.4, cd: 0.8, sfx: 'dark', homing: 1.2 },
+    pow: { name: 'RESHAPE REALITY', kind: 'strike', anim: 'power', style: 'pillar', target: 'all', dmg: 14, delay: 0.45, w: 28, kb: [60, -300], stun: 28, cd: 2.6, sfx: 'thunder' },
+    ult: { name: 'I AM GOD', kind: 'nova', dmg: 40 },
     quote: 'KNEEL BEFORE YOUR GOD.' },
 
   /* ---------------- minions ---------------- */
-  { id: 'doombot', name: 'DOOMBOT', short: 'BOT', side: 'minion', role: 'ROBOT DOUBLE', tier: 1, hpK: 0.6, dmgK: 0.85, blurb: 'One of Doom\'s countless robot doubles.',
+  { id: 'doombot', name: 'DOOMBOT', short: 'BOT', side: 'minion', role: 'ROBOT DOUBLE', tier: 2, hpK: 0.95, dmgK: 1.05, blurb: 'One of Doom\'s countless robot doubles, armed with his weapons and his arrogance.',
     build: 'normal', spd: 98, jump: 320, airJumps: 1, melee: 'fist',
     look: { head: 'doom', hood: '#2a4a32', mask: '#7d8794', eyes: '#ff3a3a', glowEyes: '#ff3a3a', torso: '#2a4a32', torso2: '#2a4a32', belt: '#4a3a2b', ua: '#6b7480', fa: '#7d8794', glove: '#7d8794', thigh: '#6b7480', shin: '#7d8794', boot: '#6b7480', skirt: '#2a4a32', skirtLen: 4 },
-    spc: { name: 'EYE LASER', kind: 'shot', anim: 'cast', pk: 'laser', spd: 320, dmg: 4, kb: [80, -30], stun: 12, life: 1.0, cd: 2.6, sfx: 'shoot' },
-    pow: { name: 'ROCKET BOOTS', kind: 'dash', spd: 300, time: 0.26, dmg: 6, kb: [200, -120], stun: 18, cd: 2.6, trail: '#ff8a3a' },
-    ult: { name: 'SELF-DESTRUCT', kind: 'burst', r: 80, dmg: 20, kb: [320, -220], stun: 30, color: '#ff6a2a' },
+    spc: { name: 'EYE LASER', kind: 'shot', anim: 'cast', pk: 'laser', spd: 360, dmg: 6, kb: [90, -30], stun: 14, life: 1.0, cd: 1.7, sfx: 'shoot' },
+    pow: { name: 'ROCKET BOOTS', kind: 'dash', spd: 330, time: 0.26, dmg: 9, kb: [220, -130], stun: 20, cd: 2.2, trail: '#ff8a3a', armor: true },
+    ult: { name: 'SELF-DESTRUCT', kind: 'burst', r: 84, dmg: 24, kb: [320, -220], stun: 30, color: '#ff6a2a' },
     quote: 'DOOM... COMMANDS... IT.' },
 
   { id: 'drone', name: 'ULTRON DRONE', short: 'DRONE', side: 'minion', role: 'ROBOT', tier: 1, hpK: 0.45, dmgK: 0.8, blurb: 'A flying drone built in Ultron\'s image.',
@@ -266,13 +266,13 @@ const ROSTER = [
     ult: { name: 'DRONE SWARM', kind: 'summon', who: 'drone', n: 3, life: 9, hpMul: 0.6 },
     quote: 'TARGET... NEUTRALIZED.' },
 
-  { id: 'lwitch', name: 'LATVERIAN WITCH', short: 'COVEN', side: 'minion', role: 'DOOM\'S COVEN', tier: 1, hpK: 0.55, dmgK: 0.9, caster: true, blurb: 'A sorceress sworn to Doom: hurls witchfire and mends his legion.',
+  { id: 'lwitch', name: 'LATVERIAN WITCH', short: 'COVEN', side: 'minion', role: 'DOOM\'S COVEN', tier: 2, hpK: 0.7, dmgK: 1.05, caster: true, blurb: 'A sorceress sworn to Doom: hurls witchfire and mends his legion.',
     build: 'slim', spd: 106, jump: 325, airJumps: 1, fly: true, melee: 'fast',
     look: { head: 'hood', hood: '#1d4a2a', skin: '#dcd6c8', eye: '#3aff7a', glowEyes: '#3aff7a', trim: '#d8b23a', torso: '#1d4a2a', torso2: '#163a20', pattern: 'robe', ua: '#1d4a2a', fa: '#163a20', glove: '#dcd6c8',
       belt: '#d8b23a', thigh: '#122e1a', shin: '#122e1a', boot: '#0e1a12', skirt: '#1d4a2a', skirtLen: 9, cape: '#123a1c', capeLen: 2, handGlow: '#3aff7a' },
-    spc: { name: 'WITCHFIRE', kind: 'shot', anim: 'cast', pk: 'witchfire', spd: 270, homing: 2.5, dmg: 6, kb: [110, -60], stun: 14, life: 1.6, cd: 1.8, sfx: 'magic' },
-    pow: { name: 'DARK MENDING', kind: 'heal', r: 130, amt: 16, cd: 7 },
-    ult: { name: 'COVEN CURSE', kind: 'strike', anim: 'power', style: 'curse', target: 'all', dmg: 10, delay: 0.7, w: 20, kb: [60, -260], stun: 24 },
+    spc: { name: 'WITCHFIRE', kind: 'shot', anim: 'cast', pk: 'witchfire', n: 2, spread: 12, spd: 290, homing: 3, dmg: 7, kb: [120, -60], stun: 16, life: 1.7, cd: 1.4, sfx: 'magic' },
+    pow: { name: 'DARK MENDING', kind: 'heal', r: 150, amt: 24, cd: 6.5 },
+    ult: { name: 'COVEN CURSE', kind: 'strike', anim: 'power', style: 'curse', target: 'all', dmg: 14, delay: 0.65, w: 22, kb: [60, -270], stun: 26 },
     quote: 'BY DOOM\'S WILL.' },
 ];
 

@@ -476,31 +476,91 @@ class ControlsScene {
 /* ---------------- settings ---------------- */
 class SettingsScene {
   constructor(back) {
-    const v = SND.vol, S = Game.settings, tog = k => () => { S[k] = !S[k]; Game.save(); }, GQ = ['high', 'medium', 'low'];
-    this.back = back; this.confirm = false;
-    this.m = new ListMenu([
-      { label: 'MUSIC', val: () => v.music, lr: d => { v.music = U.clamp(Math.round(v.music * 10 + d) / 10, 0, 1); SND.save(); } },
-      { label: 'SOUND FX', val: () => v.sfx, lr: d => { v.sfx = U.clamp(Math.round(v.sfx * 10 + d) / 10, 0, 1); SND.save(); SND.sfx('hit'); } },
-      { label: () => 'MUTE ALL: ' + (v.mute ? 'ON' : 'OFF'), lr: () => SND.toggleMute(), ok: () => SND.toggleMute() },
-      { label: () => 'GRAPHICS: ' + S.gfx.toUpperCase(), lr: d => Game.setGfx(GQ[(GQ.indexOf(S.gfx) + (d > 0 ? 1 : 2)) % 3]), ok: () => Game.setGfx(GQ[(GQ.indexOf(S.gfx) + 1) % 3]) },
-      { label: () => 'CAMERA: ' + (S.zoom !== false ? 'DYNAMIC ZOOM' : 'FIXED'), lr: () => { S.zoom = S.zoom === false; Game.save(); }, ok: () => { S.zoom = S.zoom === false; Game.save(); } },
-      { label: () => 'SCREEN SHAKE: ' + (S.shake ? 'ON' : 'OFF'), lr: tog('shake'), ok: tog('shake') },
-      { label: () => 'FLASH EFFECTS: ' + (S.flash !== false ? 'ON' : 'REDUCED'), lr: () => { S.flash = S.flash === false; Game.save(); }, ok: () => { S.flash = S.flash === false; Game.save(); } },
-      { label: () => 'FULL SCREEN', ok: () => Game.fullscreen() },
-      { label: () => this.confirm ? 'PRESS AGAIN TO ERASE PROGRESS' : 'ERASE PROGRESS', ok: () => { if (this.confirm) { Store.set('hero', 0); Store.set('doom', 0); Store.set('unlocks', {}); Store.set('incBest', 0); this.confirm = false; SND.sfx('ko'); } else this.confirm = true; } },
-      { label: 'BACK', ok: () => this.back() },
-    ], { w: 260 });
+    const v = SND.vol, S = Game.settings, save = () => Game.save(), GQ = ['high', 'medium', 'low'];
+    const tog = k => () => { S[k] = S[k] === false; save(); };
+    const cyc = (k, list) => d => { S[k] = list[(list.indexOf(S[k]) + (d < 0 ? list.length - 1 : 1)) % list.length]; save(); };
+    const slide = (k, lo, hi, step) => d => { S[k] = U.clamp(Math.round(((+S[k] || 0) + d * step) * 100) / 100, lo, hi); save(); };
+    const pct = x => Math.round(x * 100) + '%', on = x => (x === false ? 'OFF' : 'ON');
+    this.back = back; this.confirm = 0; this.tab = 0; this.focus = 'list';
+    this.tabs = [
+      { name: 'AUDIO', items: [
+        { label: 'MUSIC', val: () => v.music, lr: d => { v.music = U.clamp(Math.round(v.music * 10 + d) / 10, 0, 1); SND.save(); }, note: 'MUSIC VOLUME.' },
+        { label: 'SOUND FX', val: () => v.sfx, lr: d => { v.sfx = U.clamp(Math.round(v.sfx * 10 + d) / 10, 0, 1); SND.save(); SND.sfx('hit'); }, note: 'PUNCHES, BLASTS, THUNDER AND MENU SOUNDS.' },
+        { label: () => 'MUTE ALL: ' + (v.mute ? 'ON' : 'OFF'), lr: () => SND.toggleMute(), ok: () => SND.toggleMute(), note: 'M MUTES OR UNMUTES AT ANY TIME.' },
+      ] },
+      { name: 'VIDEO', items: [
+        { label: () => 'QUALITY: ' + S.gfx.toUpperCase() + (Game.autoQuality ? '  (NOW ' + Game.autoQuality.toUpperCase() + ')' : ''), lr: d => Game.setGfx(GQ[(GQ.indexOf(S.gfx) + (d > 0 ? 1 : 2)) % 3]), ok: () => Game.setGfx(GQ[(GQ.indexOf(S.gfx) + 1) % 3]), note: 'RESOLUTION AND BLOOM. HIGH IS SHARPEST; LOW RUNS ON ANYTHING.' },
+        { label: () => 'AUTO QUALITY: ' + on(S.autoGfx), lr: tog('autoGfx'), ok: tog('autoGfx'), note: 'STEP THE QUALITY DOWN BY ITSELF IF THE GAME STARTS TO STUTTER.' },
+        { label: 'GLOW', val: () => S.glow / 1.5, lr: slide('glow', 0, 1.5, 0.25), note: () => 'HOW BRIGHTLY ENERGY, EYES AND EXPLOSIONS GLOW: ' + pct(S.glow) + '.' },
+        { label: () => 'PARTICLES: ' + S.fx.toUpperCase(), lr: cyc('fx', ['high', 'medium', 'low']), ok: cyc('fx', ['high', 'medium', 'low']), note: 'SPARKS, EMBERS, SMOKE AND DUST.' },
+        { label: 'SCREEN SHAKE', val: () => S.shake / 1.5, lr: slide('shake', 0, 1.5, 0.25), note: () => 'SHAKE STRENGTH: ' + pct(S.shake) + (S.shake ? '' : ' (OFF)') + '.' },
+        { label: () => 'FLASHES: ' + (S.flash !== false ? 'FULL' : 'REDUCED'), lr: tog('flash'), ok: tog('flash'), note: 'REDUCED SOFTENS SCREEN FLASHES AND SKIPS THE KNOCKOUT IMPACT FRAMES.' },
+        { label: () => 'CAMERA: ' + (S.zoom !== false ? 'DYNAMIC ZOOM' : 'FIXED'), lr: tog('zoom'), ok: tog('zoom'), note: 'DYNAMIC ZOOM FOLLOWS THE FIGHT; FIXED SHOWS THE WHOLE STAGE.' },
+        { label: () => 'SHOW FPS: ' + on(S.fps === true), lr: () => { S.fps = !S.fps; save(); }, ok: () => { S.fps = !S.fps; save(); }, note: 'FRAME RATE AND RESOLUTION IN THE CORNER.' },
+        { label: 'FULL SCREEN', ok: () => Game.fullscreen(), note: 'OR PRESS F11.' },
+      ] },
+      { name: 'GAMEPLAY', items: [
+        { label: () => 'ULTIMATE CUT-INS: ' + S.cutin.toUpperCase(), lr: cyc('cutin', ['full', 'short', 'off']), ok: cyc('cutin', ['full', 'short', 'off']), note: 'THE FREEZE-FRAME BANNER WHEN SOMEONE UNLEASHES AN ULTIMATE.' },
+        { label: () => 'KNOCKOUT IMPACT FRAMES: ' + on(S.impact), lr: tog('impact'), ok: tog('impact'), note: 'THE BLACK-AND-WHITE SPLASH WHEN A FIGHTER IS KNOCKED OUT.' },
+        { label: () => 'DAMAGE NUMBERS: ' + on(S.nums), lr: tog('nums'), ok: tog('nums'), note: 'NUMBERS THAT POP OUT OF EVERY HIT.' },
+        { label: () => 'HEALTH OVER HEADS: ' + on(S.tags), lr: tog('tags'), ok: tog('tags'), note: 'SMALL HEALTH BARS ABOVE ALLIES, MINIONS AND CPU FIGHTERS.' },
+        { label: () => 'BATTLE SPEED: ' + ({ 0.85: 'SLOW', 1: 'NORMAL', 1.15: 'FAST', 1.3: 'TURBO' }[S.speed] || 'NORMAL'), lr: d => { const L = [0.85, 1, 1.15, 1.3]; S.speed = L[U.clamp(L.indexOf(S.speed) + d, 0, L.length - 1)] || 1; save(); }, note: 'HOW FAST EVERY FIGHT RUNS.' },
+        { label: 'CONTROLS', ok: () => Game.go(new ControlsScene(() => Game.go(new SettingsScene(back)))), note: 'KEYBOARD, GAMEPAD AND TOUCH CONTROLS.' },
+      ] },
+      { name: 'DATA', items: [
+        { label: () => this.confirm === 1 ? 'PRESS AGAIN TO ERASE PROGRESS' : 'ERASE PROGRESS', ok: () => { if (this.confirm === 1) { Store.set('hero', 0); Store.set('doom', 0); Store.set('unlocks', {}); Store.set('incBest', 0); this.confirm = 0; SND.sfx('ko'); Game.toast('PROGRESS ERASED'); } else this.confirm = 1; }, note: 'CHAPTERS, DOOM MODE STAGES, UNLOCKS AND BEST TIMES.' },
+        { label: () => this.confirm === 2 ? 'PRESS AGAIN TO RESET SETTINGS' : 'RESET SETTINGS', ok: () => { if (this.confirm === 2) { Game.resetSettings(); this.confirm = 0; SND.sfx('select'); Game.toast('SETTINGS RESET'); } else this.confirm = 2; }, note: 'EVERY OPTION BACK TO ITS DEFAULT. VOLUME STAYS.' },
+      ] },
+    ];
+    this.menus = this.tabs.map(t => new ListMenu(t.items.concat([{ label: 'BACK', ok: () => this.back(), note: '' }]), { w: 272 }));
   }
-  update() { const ev = INP.menu(); if (ev.back) { SND.sfx('back'); this.back(); return; } const i = this.m.i; this.m.update(ev); if (this.m.i !== i) this.confirm = false; }
+  get m() { return this.menus[this.tab]; }
+  setTab(i) { if (i === this.tab) return; this.tab = (i + this.tabs.length) % this.tabs.length; this.confirm = 0; SND.sfx('move'); }
+  update() {
+    const ev = INP.menu();
+    if (ev.back) { SND.sfx('back'); this.back(); return; }
+    if (INP.keyPressed('KeyQ') || INP.keyPressed('PageUp')) this.setTab(this.tab - 1);
+    if (INP.keyPressed('KeyE') || INP.keyPressed('PageDown')) this.setTab(this.tab + 1);
+    const P = INP.ptr;
+    if (P.click) for (let k = 0; k < (this.tabRects || []).length; k++) if (hit(this.tabRects[k])) { P.click = false; this.setTab(k); this.focus = 'list'; return; }
+    if (this.focus === 'tabs') {
+      if (ev.left) this.setTab(this.tab - 1);
+      if (ev.right) this.setTab(this.tab + 1);
+      if (ev.down || ev.ok) { this.focus = 'list'; this.m.i = 0; SND.sfx('move'); }
+      if (ev.up) { this.focus = 'list'; this.m.i = this.m.items.length - 1; SND.sfx('move'); }
+      return;
+    }
+    if (ev.up && this.m.i === 0) { this.focus = 'tabs'; SND.sfx('move'); return; }
+    const i = this.m.i; this.m.update(ev); if (this.m.i !== i) this.confirm = 0;
+  }
   draw(ctx) {
     menuBack(ctx, 'asgard', 0.62);
-    txt(ctx, 'SETTINGS', W / 2, 12, { c: '#ffd23a', a: 'center', s: 2.4 });
-    box(ctx, W / 2 - 134, 40, 268, this.m.items.length * 14 + 10, 'rgba(14,9,28,0.86)', '#6a5aa8', 7);
-    this.m.draw(ctx, W / 2, 47, { lh: 14 });
-    const u = Store.get('unlocks', {});
-    const notes = { 3: 'LOWER GRAPHICS IF THE GAME RUNS SLOWLY.', 4: 'DYNAMIC ZOOM FOLLOWS THE FIGHT; FIXED SHOWS THE WHOLE STAGE.', 6: 'REDUCED SOFTENS SCREEN FLASHES AND SKIPS THE BLACK-AND-WHITE KNOCKOUT FRAMES.' };
-    if (notes[this.m.i]) txt(ctx, notes[this.m.i], W / 2, 196, { c: '#9fd0ff', a: 'center', small: true });
-    txt(ctx, 'HERO MODE: ' + Store.get('hero', 0) + '/' + CHAPTERS.length + ' CHAPTERS   DOOM MODE: ' + Store.get('doom', 0) + '/' + DOOM_STAGES.length + '   GOD EMPEROR DOOM: ' + (u.ged ? 'UNLOCKED' : 'LOCKED'), W / 2, 208, { c: '#e0d8f0', a: 'center', small: true });
+    txt(ctx, 'SETTINGS', W / 2, 9, { c: '#ffd23a', a: 'center', s: 2.4 });
+    /* tabs */
+    const tw = 66, x0 = W / 2 - tw * this.tabs.length / 2, ty = 33, now = performance.now() / 1000;
+    this.tabRects = [];
+    this.tabs.forEach((t, k) => {
+      const x = x0 + k * tw, sel = k === this.tab, foc = sel && this.focus === 'tabs';
+      GFX.rr(ctx, x + 2, ty, tw - 4, 13, 4);
+      if (sel) { const g = ctx.createLinearGradient(0, ty, 0, ty + 13); g.addColorStop(0, '#ffe27a'); g.addColorStop(1, '#d8901c'); ctx.fillStyle = g; }
+      else ctx.fillStyle = 'rgba(30,20,56,0.88)';
+      ctx.fill(); ctx.lineWidth = foc ? 1 : 0.5; ctx.strokeStyle = foc ? 'rgba(255,255,255,' + (0.6 + Math.sin(now * 6) * 0.3) + ')' : sel ? '#fff3b0' : '#6a5aa8'; ctx.stroke();
+      txt(ctx, t.name, x + tw / 2, ty + 3, { c: sel ? '#2a1404' : '#cfc4e8', a: 'center', ol: sel ? 'rgba(255,246,214,0.55)' : OL });
+      this.tabRects.push({ x: x + 2, y: ty, w: tw - 4, h: 13 });
+    });
+    const n = this.m.items.length, lh = 14, top = 54;
+    box(ctx, W / 2 - 142, top - 6, 284, n * lh + 10, 'rgba(14,9,28,0.86)', '#6a5aa8', 7);
+    if (this.focus === 'tabs') { const i = this.m.i; this.m.i = -1; this.m.draw(ctx, W / 2, top, { lh }); this.m.i = i; }
+    else this.m.draw(ctx, W / 2, top, { lh });
+    const it = this.m.items[this.m.i], note = this.focus === 'tabs' ? 'LEFT AND RIGHT CHANGE THE TAB. Q AND E WORK FROM ANYWHERE.' : it && (typeof it.note === 'function' ? it.note() : it.note);
+    const ny = Math.max(top + n * lh + 10, 186);
+    if (note) txt(ctx, note, W / 2, ny, { c: '#9fd0ff', a: 'center', small: true });
+    if (this.tab === 3) {
+      const u = Store.get('unlocks', {});
+      txt(ctx, 'HERO MODE: ' + Store.get('hero', 0) + '/' + CHAPTERS.length + ' CHAPTERS   DOOM MODE: ' + Store.get('doom', 0) + '/' + DOOM_STAGES.length + '   GOD EMPEROR DOOM: ' + (u.ged ? 'UNLOCKED' : 'LOCKED'), W / 2, ny + 12, { c: '#e0d8f0', a: 'center', small: true });
+      const best = Store.get('incBest', 0); if (best) txt(ctx, 'BEST INCURSION: ' + best + ' SECONDS TO SPARE', W / 2, ny + 21, { c: '#e0d8f0', a: 'center', small: true });
+    }
+    txt(ctx, 'Q / E  CHANGE TAB    ARROWS  ADJUST    ESC  BACK', W / 2, H - 20, { c: '#8a7aa8', a: 'center', small: true });
     footer(ctx);
   }
 }

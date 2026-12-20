@@ -39,16 +39,16 @@ class VersusMode extends Mode {
   setup(bt) {
     INP.twoP = !!this.cfg.p2human;
     const fl = bt.stage.floor;
-    const hm = id => ({ hpMul: CHAR[id].side === 'minion' ? 2.4 : 1, even: !!this.cfg.even });
+    const hm = id => ({ hpMul: (CHAR[id].side === 'minion' ? (CHAR[id].tier > 1 ? 1.5 : 2.4) : 1) * (this.cfg.hpPct || 100) / 100, even: !!this.cfg.even });
     this.a = bt.spawn(this.cfg.p1, Object.assign(hm(this.cfg.p1), this.cfg.demo ? { team: 1, x: 150, y: fl, face: 1, level: 'hard' } : { team: 1, human: 0, x: 150, y: fl, face: 1 }));
     this.b = bt.spawn(this.cfg.p2, Object.assign(hm(this.cfg.p2), this.cfg.p2human ? { team: 2, human: 1, x: 330, y: fl, face: -1 } : { team: 2, x: 330, y: fl, face: -1, level: this.cfg.level }));
     this.a.keep = this.b.keep = true;
     this.startRound(bt);
   }
   startRound(bt) {
-    this.round++; this.time = 99; this.phase = 'intro'; this.pt = 0; bt.locked = true; this.fought = false;
+    this.round++; this.time = this.cfg.timer === 0 ? Infinity : this.cfg.timer || 99; this.phase = 'intro'; this.pt = 0; bt.locked = true; this.fought = false;
     bt.fighters = bt.fighters.filter(f => f === this.a || f === this.b); bt.ents.length = 0;
-    [[this.a, 150, 1], [this.b, 330, -1]].forEach(([f, x, face]) => { f.revive(x, bt.stage.floor); f.inv = 0; f.face = face; f.power = Math.min(f.power, 100); });
+    [[this.a, 150, 1], [this.b, 330, -1]].forEach(([f, x, face]) => { f.revive(x, bt.stage.floor); f.inv = 0; f.face = face; f.power = U.clamp(Math.max(f.power, this.cfg.power || 0), 0, 100); });
     bt.say(this.round === this.need * 2 - 1 && this.round > 1 ? 'FINAL ROUND' : 'ROUND ' + this.round, '#ffffff', 1.0, true); SND.sfx('beep');
   }
   update(bt) {
@@ -79,12 +79,13 @@ class VersusMode extends Mode {
   drawHUD(ctx, bt) {
     HUD.panel(ctx, this.a, 8, 6, { label: this.cfg.demo ? 'CPU' : 'P1', w: 130 });
     HUD.panel(ctx, this.b, W - 8, 6, { label: this.cfg.p2human ? 'P2' : 'CPU', right: true, w: 130 });
-    const t = Math.ceil(this.time);
+    const t = Math.ceil(this.time), inf = !isFinite(this.time);
     ctx.fillStyle = '#0b0714'; GFX.rr(ctx, W / 2 - 16, 3, 32, 21, 5); ctx.fill();
     const tg = ctx.createLinearGradient(0, 4, 0, 23); tg.addColorStop(0, '#3a2a5e'); tg.addColorStop(1, '#140c24');
     ctx.fillStyle = tg; GFX.rr(ctx, W / 2 - 15, 4, 30, 19, 4.4); ctx.fill();
     ctx.strokeStyle = t <= 10 ? '#ff4a4a' : '#8a7ab8'; ctx.lineWidth = 0.6; GFX.rr(ctx, W / 2 - 15, 4, 30, 19, 4.4); ctx.stroke();
-    FONT.draw(ctx, String(t), W / 2, 7.4, { c: t <= 10 ? '#ff5a5a' : '#ffffff', s: 1.9, a: 'center', disp: true });
+    if (inf) { ctx.save(); ctx.translate(W / 2, 13.5); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * TAU, d = 1 + Math.sin(a) ** 2; const px = 7 * Math.cos(a) / d, py = 7 * Math.sin(a) * Math.cos(a) / d; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.stroke(); ctx.restore(); }
+    else FONT.draw(ctx, String(t), W / 2, 7.4, { c: t <= 10 ? '#ff5a5a' : '#ffffff', s: 1.9, a: 'center', disp: true });
     for (let i = 0; i < this.need; i++) for (const [side, won] of [[-1, i < this.wins[0]], [1, i < this.wins[1]]]) {
       const gx = W / 2 + side * (22 + i * 8), gy = 14;
       ctx.fillStyle = '#0b0714'; ctx.beginPath(); ctx.arc(gx, gy, 3.2, 0, TAU); ctx.fill();
@@ -188,8 +189,8 @@ class HeroMode extends Mode {
     for (let i = 0; i < 40; i++) this.later(bt.t + i * 0.05, () => bt.fx.converge(d.x, d.cy, U.pick(['#ffe27a', '#ffffff', '#9ff7ff'])));
     this.later(bt.t + 2.4, () => {
       d.gone = true; d.keep = false;
-      bt.stage = STAGES.battleworld; bt.flash('#ffffff', 1.4); bt.shake(10); SND.sfx('boom');
-      this.boss = bt.spawn('ged', { team: 2, boss: true, hpMul: this.D.bossHp * 0.75 * this.res.foeK, atkMul: this.res.foeK, level: this.D.boss, x: d.x, y: bt.stage.floor, face: -1 });
+      bt.stage = STAGES.battleworld; bt.flash('#ffffff', 1.4, 0.95); bt.shake(10); SND.sfx('boom');
+      this.boss = bt.spawn('ged', { team: 2, boss: true, hpMul: this.D.bossHp * 0.9 * this.res.foeK, atkMul: this.res.foeK, level: this.D.boss, x: d.x, y: bt.stage.floor, face: -1 });
       this.boss.keep = true;
       bt.say('GOD EMPEROR DOOM', '#ffe27a', 2.6, true);
       this.later(bt.t + 1.6, () => { bt.locked = false; this.phase = 'boss'; this.addT = 10; });
@@ -221,7 +222,7 @@ class IncursionMode extends Mode {
     const list = n === 0 ? [pool[0], 'doombot', 'doombot'] : n === 1 ? [pool[1], 'drone', pool[2], 'drone'] : ['doom', 'lwitch', pool[3] || pool[0], 'doombot'];
     list.forEach((id, i) => this.q.push({ t: bt.t + 0.4 + i * 0.9, spawn: true, fn: () => {
       const vil = CHAR[id].side === 'villain';
-      const f = this.drop(bt, id, { level: vil ? this.D.ai : this.D.minion, hpMul: (vil ? 0.7 * this.res.foeK : 1) * this.D.hp, atkMul: vil ? this.res.foeK : 1, side: i % 2 });
+      const f = this.drop(bt, id, { level: vil ? this.D.ai : this.D.minion, hpMul: (vil ? 0.7 * this.res.foeK : 0.85) * this.D.hp, atkMul: vil ? this.res.foeK : 0.85, side: i % 2 });
       if (i === 0 || i === 1) f.ai.goal = this.bomb;
       if (vil) bt.fx.text(f.x, 30, CHAR[id].short + '!', '#ff8a8a');
     } }));
@@ -242,7 +243,7 @@ class IncursionMode extends Mode {
         if ((this.beep += DT) > 0.18) { this.beep = 0; SND.sfx('tick'); bt.fx.spark(B.x + U.rnd(-6, 6), B.y - 20, '#9ff7ff', 2); }
         if (this.prog >= 1) this.lockDone(bt);
       }
-      if ((this.trT += DT) > 12 && foes.length < 3 && this.n > 0) { this.trT = 0; const f = this.drop(bt, U.pick(['doombot', 'drone', 'doombot', 'lwitch']), { level: this.D.minion, hpMul: this.D.hp }); if (Math.random() < 0.5) f.ai.goal = B; }
+      if ((this.trT += DT) > 12 && foes.length < 3 && this.n > 0) { this.trT = 0; const f = this.drop(bt, U.pick(['doombot', 'drone', 'doombot', 'lwitch']), { level: this.D.minion, hpMul: this.D.hp * 0.85, atkMul: 0.85 }); if (Math.random() < 0.5) f.ai.goal = B; }
       const sec = Math.ceil(this.time);
       if (sec <= 10 && sec !== this.lastSec) { this.lastSec = sec; SND.sfx('beep'); }
       if (this.time <= 0) this.boom(bt);
@@ -265,8 +266,8 @@ class IncursionMode extends Mode {
   }
   boom(bt) {
     this.phase = 'boom'; this.bomb.armed = false; this.time = 0; bt.locked = true; SND.sfx('boom'); SND.stop();
-    for (let i = 0; i < 12; i++) this.later(bt.t + i * 0.12, () => { bt.flash(i % 2 ? '#ff4a6a' : '#ffffff', 0.3); bt.shake(10); SND.sfx('boom'); bt.fx.burst(U.rnd(40, 440), U.rnd(40, 230), U.pick(['#ffffff', '#ff4a6a', '#ffd23a']), 16); });
-    this.later(bt.t + 1.6, () => bt.flash('#ffffff', 2.5));
+    for (let i = 0; i < 12; i++) this.later(bt.t + i * 0.12, () => { bt.flash(i % 2 ? '#ff4a6a' : '#ffffff', 0.3, 0.5); bt.shake(10); SND.sfx('boom'); bt.fx.burst(U.rnd(40, 440), U.rnd(40, 230), U.pick(['#ffffff', '#ff4a6a', '#ffd23a']), 16); });
+    this.later(bt.t + 1.6, () => bt.flash('#ffffff', 2.5, 0.95));
     this.finish({ kind: 'incursion', win: false, title: 'THE WORLDS COLLIDED', sub: 'THE BOMB WENT OFF. BOTH EARTHS ARE GONE.', winner: null, hero: this.p }, 3.4);
   }
   onKO(bt, f) {
@@ -366,9 +367,9 @@ class DoomMode extends Mode {
     if (this.wave < this.st.waves.length) {
       const ids = this.st.waves[this.wave++];
       bt.say(ids.map(i => CHAR[i].short).join(' + '), '#9fd8ff', 1.6);
-      /* the heroes come in pairs; against a god they fight smarter but no tougher */
-      const lvl = !this.st.ged ? this.D.ai : this.D.ai === 'easy' ? 'normal' : this.D.ai === 'normal' ? 'normal' : 'hard';
-      const hpMul = this.D.hp * (this.st.ged ? 1.1 : 1.5);
+      /* the heroes come in pairs; against a god they send their best, at full strength */
+      const lvl = !this.st.ged ? this.D.ai : this.D.ai === 'easy' ? 'normal' : this.D.ai === 'normal' ? 'hard' : 'legend';
+      const hpMul = this.D.hp * (this.st.ged ? 1.7 : 1.5);
       ids.forEach((id, i) => this.q.push({ t: bt.t + 0.3 + i * 0.7, spawn: true, fn: () => { const f = this.drop(bt, id, { level: lvl, hpMul, side: 1 }); f.hero = true; } }));
       this.phase = 'wave';
     } else if (this.st.ascend) this.ascend(bt);
@@ -413,7 +414,7 @@ class DoomMode extends Mode {
       const x = d.x; d.gone = true; d.keep = false;
       this.p = bt.spawn('ged', { team: 1, human: 0, x, y: bt.stage.floor, face: 1 }); this.p.keep = true; this.p.dealt = d.dealt; this.p.kos = d.kos;
       for (const f of this.legion) if (f.ai) f.ai.leader = this.p;
-      bt.flash('#ffffff', 1.6); bt.shake(12); SND.sfx('boom'); SND.play('boss');
+      bt.flash('#ffffff', 1.6, 0.9); bt.shake(12); SND.sfx('boom'); SND.play('boss');
       bt.say('GOD EMPEROR DOOM', '#ffe27a', 2.6, true);
       Store.set('unlocks', Object.assign(Store.get('unlocks', {}), { ged: true }));
       this.finish({ kind: 'doom', win: true, title: 'ASCENSION', sub: 'DOOM HAS BECOME A GOD.', winner: this.p }, 3.2);

@@ -24,9 +24,10 @@ class Battle {
     return f;
   }
   remove(f) { f.gone = true; }
-  shake(a) { if (Game.settings.shake) { this.shakeA = Math.max(this.shakeA, a); this.shakeT = 12; } }
-  flash(c, t) { this.flashC = c; this.flashT = t; this.flashM = t; }
-  superFreeze(f, name) { this.sf = { f, name, t: 0, dur: 56 }; SND.sfx('ult'); }
+  shake(a) { const k = +Game.settings.shake || 0; if (k > 0) { this.shakeA = Math.max(this.shakeA, a * k); this.shakeT = 12; } }
+  /* a full-screen flash: colour, seconds, peak opacity; a weaker flash never cuts a stronger one short */
+  flash(c, t, a = 0.6) { if (this.flashT > 0 && this.flashA * this.flashT / this.flashM > a) return; this.flashC = c; this.flashT = t; this.flashM = t; this.flashA = a; }
+  superFreeze(f, name) { this.sf = { f, name, t: 0, dur: Game.settings.cutin === 'short' ? 32 : Game.settings.cutin === 'off' ? 12 : 56 }; SND.sfx('ult'); }
   say(text, color = '#ffffff', dur = 1.6, big = false) { this.banner = { text, color, t: 0, dur, big }; }
   onKO(f, killer) {
     if (!f.minion && !f.decoy && f.def.side !== 'minion' && !this.sf && !this.impact) this.impact = { f, k: killer && killer !== f && !killer.gone ? killer : null, t: 0, seed: U.rint(1, 9999) };
@@ -37,7 +38,7 @@ class Battle {
 
   /* one frame of the game: runs 0, 1 or 2 fixed steps depending on the speed setting and slow motion */
   frame() {
-    let sp = this.opts.speed;
+    let sp = this.opts.speed * (Game.settings.speed || 1);
     if (this.slow > 0) { this.slow -= DT; sp *= 0.35; }
     this.acc += sp;
     let n = 0;
@@ -112,7 +113,7 @@ class Battle {
     const cam = this.cam, fs = this.order();
     let sx = 0, sy = 0;
     if (this.shakeT > 0) { const a = this.shakeA * Math.min(1, this.shakeT / 8); sx = U.rnd(-1, 1) * a; sy = U.rnd(-1, 1) * a; }
-    if (this.impact && this.impact.t < 8 && Game.settings.flash !== false) { this.drawImpact(ctx, sx, sy); GFX.screen(ctx); return; }
+    if (this.impact && this.impact.t < 8 && Game.settings.flash !== false && Game.settings.impact !== false) { this.drawImpact(ctx, sx, sy); GFX.screen(ctx); return; }
 
     /* stage and world */
     STAGES.draw(ctx, this.stage, cam, sx, sy, this.t);
@@ -155,8 +156,7 @@ class Battle {
     STAGES.vignette(ctx);
 
     /* screen effects */
-    if (this.flashT > 0 && this.flashC && Game.settings.flash !== false) { ctx.globalAlpha = Math.min(0.85, this.flashT / this.flashM); ctx.fillStyle = this.flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    else if (this.flashT > 0 && this.flashC) { ctx.globalAlpha = Math.min(0.25, this.flashT / this.flashM * 0.3); ctx.fillStyle = this.flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    if (this.flashT > 0 && this.flashC) { const k = Math.pow(this.flashT / this.flashM, 1.6) * (this.flashA || 0.6); ctx.globalAlpha = Game.settings.flash !== false ? Math.min(0.92, k) : Math.min(0.2, k * 0.3); ctx.fillStyle = this.flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     if (this.impact) { const k = 1 - (this.impact.t - 8) / 5; if (k > 0 && Game.settings.flash !== false) { ctx.globalAlpha = k * 0.5; ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } }
     if (this.banner && !this.sf) this.drawBanner(ctx);
     if (this.sf) this.drawSuper(ctx);
@@ -182,7 +182,7 @@ class Battle {
       FONT.draw(ctx, lbl, X, top - 13 + bob, { c: col, a: 'center', small: true, ol: '#0b0714' });
       return;
     }
-    if ((this.mode && this.mode.hideBars) || f.boss) return;
+    if ((this.mode && this.mode.hideBars) || f.boss || Game.settings.tags === false) return;
     const w = f.big ? 26 : 18, bx = X - w / 2, by = top - 3, k = Math.max(0, f.hp / f.maxHp), col = f.team === 1 ? '#5be38a' : '#ff4a5a';
     ctx.fillStyle = 'rgba(8,5,14,0.75)'; GFX.rr(ctx, bx - 1, by - 1, w + 2, 4, 2); ctx.fill();
     if (k > 0) { ctx.fillStyle = col; GFX.rr(ctx, bx, by, w * k, 2, 1); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(bx + 0.5, by, Math.max(0, w * k - 1), 0.6); }
