@@ -33,7 +33,7 @@ The scouting report carries over from game to game and season to season; "Forget
 
 ## Also in this repo: Avengers Doomsday
 
-[`doomsday/`](doomsday/) holds a separate 8-bit fan brawler with Hero Mode, 1 vs 1, Incursion, Doom Mode (become God Emperor Doom) and Sandbox. See [doomsday/README.md](doomsday/README.md).
+[`doomsday/`](doomsday/) holds a separate HD comic-style fan brawler with 29 characters in realistic power tiers (Sentry included), glowing effects and cinematic ultimates: Hero Mode, 1 vs 1, Incursion, Doom Mode (lead Doom's Latverian witches and Doombots and become God Emperor Doom) and Sandbox. See [doomsday/README.md](doomsday/README.md).
 
 ## Play
 

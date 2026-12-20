@@ -27,7 +27,7 @@ class Brain {
       if (e.team === f.team || !e.alive) continue;
       const d = Math.abs(e.x - f.x) + Math.abs(e.cy - f.cy) * 1.4;
       if (e.st.invis > 0 && d > 50) continue;
-      const w = d * (e.decoy ? 1.4 : 1) * (e.human >= 0 ? 0.85 : 1);
+      const w = d * (e.decoy ? 1.4 : 1) * (e.human >= 0 ? (f.hero ? 0.5 : 0.85) : 1); // heroes in Doom Mode go for Doom himself
       if (w < bd) { bd = w; best = e; }
     }
     return best;
@@ -48,7 +48,12 @@ class Brain {
         return;
       }
     }
+    // healers mend whoever is hurt nearby before anything else
+    const hm = f.def.pow;
+    if (hm && hm.kind === 'heal' && f.cd.pow <= 0 && !f.act && this.wants(hm, 'pow', 0, 0, 0, bt) && Math.random() < 0.7) { this.press('pow'); this.wait = 8; return; }
     const tg = this.target(bt);
+    // casters and healers stay near their leader instead of wandering off
+    if (this.leader && this.leader.alive && f.def.caster && f.minion !== true && Math.abs(this.leader.x - f.x) > 110 && (!tg || Math.abs(tg.x - f.x) > 60)) { this.moveTo(this.leader.x, 40); return; }
     if (!tg) {
       if (this.leader && this.leader.alive && Math.abs(this.leader.x - f.x) > 50) this.moveTo(this.leader.x, 30);
       return;
@@ -92,6 +97,12 @@ class Brain {
       if (dy < -20 && f.onGround && Math.random() < 0.3) this.press('jump');
       return;
     }
+    // casters keep their distance and fight from range
+    if (d.caster && !f.boss && adx < 58 && ady < 30 && Math.random() < 0.45 && (f.cd.spc <= 0.4 || f.hp < f.maxHp * 0.5)) {
+      p.h[dx > 0 ? 'left' : 'right'] = true;
+      if (f.onGround && Math.random() < 0.3) { this.press('jump'); this.jh = d.fly ? 24 : 8; }
+      return;
+    }
     // low health: keep distance and poke
     if (f.hp < f.maxHp * 0.25 && !f.boss && !f.minion && Math.random() < 0.25 && adx < 100) { p.h[dx > 0 ? 'left' : 'right'] = true; return; }
     // close in
@@ -119,6 +130,9 @@ class Brain {
       case 'counter': return adx < 44 && ady < 24 && Math.random() < 0.5;
       case 'pullall': return adx < m.r * 0.9 && adx > 40;
       case 'burst': return adx < m.r * 0.8;
+      case 'rush': return ady < 18 && adx > 14 && adx < (m.range || 120) * 0.8;
+      case 'heal': return bt.fighters.some(e => e.team === f.team && e.alive && !e.gone && e.hp < e.maxHp * 0.65 && Math.hypot(e.x - f.x, e.cy - f.cy) < m.r * 0.9);
+      case 'freeze': return true;
       default: return false;
     }
   }

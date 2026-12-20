@@ -1,27 +1,40 @@
-/* audio.js — WebAudio chiptune: synthesized sound effects and a 4-channel music sequencer with original tunes.
+/* audio.js — WebAudio synthesis: sound effects and a music sequencer with original tunes, played on
+   analog-style instruments (detuned saw leads, plucked arpeggios, sub bass, string pads) through a hall reverb.
    Nothing plays until the first key press or tap (browsers block audio before that). */
 'use strict';
 
 const SND = (() => {
-  let ac = null, master = null, musG = null, sfxG = null, noiseBuf = null, waves = {};
+  let ac = null, master = null, musG = null, sfxG = null, noiseBuf = null, rev = null;
   const vol = Object.assign({ music: 0.55, sfx: 0.8, mute: false }, Store.get('vol', {}));
   const last = {};
 
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
     try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ac = null; return; }
-    master = ac.createGain(); master.connect(ac.destination);
+    /* master bus: a gentle compressor glues everything; a generated hall reverb gives it space */
+    master = ac.createGain();
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 3.5; comp.attack.value = 0.004; comp.release.value = 0.22;
+    master.connect(comp).connect(ac.destination);
+    rev = ac.createConvolver(); rev.buffer = hall(2.6, 2.8);
+    const revOut = ac.createGain(); revOut.gain.value = 0.5; rev.connect(revOut).connect(master);
     musG = ac.createGain(); musG.connect(master);
+    const musSend = ac.createGain(); musSend.gain.value = 0.42; musG.connect(musSend).connect(rev);
     sfxG = ac.createGain(); sfxG.connect(master);
+    const sfxSend = ac.createGain(); sfxSend.gain.value = 0.16; sfxG.connect(sfxSend).connect(rev);
     applyVol();
     const n = ac.sampleRate; noiseBuf = ac.createBuffer(1, n, n);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    for (const duty of [0.125, 0.25, 0.5]) {
-      const N = 40, re = new Float32Array(N), im = new Float32Array(N);
-      for (let k = 1; k < N; k++) re[k] = (2 / (k * Math.PI)) * Math.sin(Math.PI * k * duty);
-      waves[duty] = ac.createPeriodicWave(re, im);
-    }
     if (pending) { const p = pending; pending = null; play(p); }
+  }
+  /* a stereo impulse response: decaying noise, a little darker as it fades */
+  function hall(sec, decay) {
+    const sr = ac.sampleRate, len = Math.floor(sr * sec), b = ac.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch); let lp = 0;
+      for (let i = 0; i < len; i++) { const k = i / len, x = Math.random() * 2 - 1; lp += (x - lp) * (0.9 - k * 0.75); d[i] = lp * Math.pow(1 - k, decay) * (i < sr * 0.012 ? i / (sr * 0.012) : 1); }
+    }
+    return b;
   }
   function applyVol() {
     if (!ac) return;
@@ -29,17 +42,32 @@ const SND = (() => {
     musG.gain.value = vol.music * 0.5;
     sfxG.gain.value = vol.sfx * 0.7;
   }
-  function osc(type, f, t) {
+  /* the old pulse-wave names map onto filtered saws: bright, but never a chip buzz */
+  function osc(type, f, t, cents = 0) {
     const o = ac.createOscillator();
-    if (type === 'p12' || type === 'p25') o.setPeriodicWave(waves[type === 'p12' ? 0.125 : 0.25]); else o.type = type;
-    o.frequency.setValueAtTime(f, t); return o;
+    o.type = type === 'sine' || type === 'triangle' ? type : 'sawtooth';
+    o.frequency.setValueAtTime(f, t); if (cents) o.detune.setValueAtTime(cents, t); return o;
+  }
+  function pan(node, x) {
+    if (!x || !ac.createStereoPanner) return node;
+    const p = ac.createStereoPanner(); p.pan.value = x; node.connect(p); return p;
   }
   function tone(f0, f1, dur, type = 'square', v = 0.2, delay = 0, out = sfxG) {
     if (!ac) return;
-    const t = ac.currentTime + delay, o = osc(type, f0, t), g = ac.createGain();
-    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.03);
+    const t = ac.currentTime + delay, soft = type === 'sine' || type === 'triangle', g = ac.createGain();
+    const oscs = soft ? [osc(type, f0, t)] : [osc(type, f0, t, -7), osc(type, f0, t, 7)];
+    for (const o of oscs) if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const peak = soft ? v : v * 0.6;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let into = g;
+    if (!soft) {
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 1.5;
+      fl.frequency.setValueAtTime(U.clamp(f0 * 4, 500, 9000), t);
+      if (f1) fl.frequency.exponentialRampToValueAtTime(U.clamp(f1 * 4, 300, 9000), t + dur);
+      fl.connect(g); into = fl;
+    }
+    for (const o of oscs) { o.connect(into); o.start(t); o.stop(t + dur + 0.03); }
+    g.connect(out);
   }
   function noise(dur, v = 0.2, ftype = 'lowpass', f0 = 2000, f1 = 0, delay = 0, out = sfxG) {
     if (!ac) return;
@@ -155,28 +183,72 @@ const SND = (() => {
     return { len, bpm: def.bpm, loop: def.loop !== false, chans };
   }
   let cur = null, curName = null, step = 0, nextT = 0, timer = null, pending = null;
-  const INST = { lead: ['p25', 0.16], harm: ['p12', 0.07], bass: ['triangle', 0.3] };
+  /* the instruments */
+  function env(g, t, a, peak, sus, dur, rel) {
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * sus), t + Math.min(dur, a + 0.18));
+    g.gain.setValueAtTime(Math.max(0.0002, peak * sus), t + Math.max(a + 0.01, dur));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + rel);
+  }
   function note(k, f, t, dur) {
-    const [type, v] = INST[k], o = osc(type, f, t), g = ac.createGain();
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(v * 0.55, t + Math.min(dur, 0.12));
-    g.gain.setValueAtTime(v * 0.55, t + Math.max(0.01, dur - 0.03)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(musG); o.start(t); o.stop(t + dur + 0.02);
+    const g = ac.createGain();
+    if (k === 'lead') {
+      /* two detuned saws through a filter that opens on the attack, with a little vibrato on long notes */
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 2.2;
+      fl.frequency.setValueAtTime(Math.min(7500, f * 7), t); fl.frequency.exponentialRampToValueAtTime(Math.min(4200, f * 2.6), t + 0.28);
+      const os = [osc('sawtooth', f, t, -6), osc('sawtooth', f, t, 6)];
+      if (dur > 0.3) { const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.4; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.006, t + 0.35); lfo.connect(lg); for (const o of os) lg.connect(o.frequency); lfo.start(t); lfo.stop(t + dur + 0.3); }
+      for (const o of os) { o.connect(fl); o.start(t); o.stop(t + dur + 0.3); }
+      env(g, t, 0.014, 0.075, 0.7, dur, 0.22); pan(fl.connect(g), 0.12).connect(musG);
+    } else if (k === 'harm') {
+      /* a plucked, harp-like arpeggio */
+      const o = osc('triangle', f, t), o2 = osc('sine', f * 2, t), g2 = ac.createGain(); g2.gain.value = 0.35;
+      o.connect(g); o2.connect(g2).connect(g);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.11, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(0.9, 0.22 + dur));
+      for (const x of [o, o2]) { x.start(t); x.stop(t + Math.min(0.9, 0.22 + dur) + 0.02); }
+      pan(g, -0.28).connect(musG);
+    } else {
+      /* a filtered saw with a sine underneath */
+      const fl = ac.createBiquadFilter(); fl.type = 'lowpass'; fl.Q.value = 3; fl.frequency.setValueAtTime(900, t); fl.frequency.exponentialRampToValueAtTime(260, t + 0.16);
+      const o = osc('sawtooth', f, t), sub = osc('sine', f, t), sg = ac.createGain(); sg.gain.value = 1.6;
+      o.connect(fl).connect(g); sub.connect(sg).connect(g);
+      env(g, t, 0.006, 0.13, 0.75, dur, 0.06);
+      for (const x of [o, sub]) { x.start(t); x.stop(t + dur + 0.1); }
+      g.connect(musG);
+    }
+  }
+  /* a slow string pad on the root and fifth of each bar, under everything */
+  function pad(f, t, dur) {
+    while (f > 200) f /= 2;
+    while (f < 98) f *= 2;
+    const fl = ac.createBiquadFilter(), g = ac.createGain(); fl.type = 'lowpass'; fl.frequency.value = 1300; fl.Q.value = 0.7;
+    for (const [m, c] of [[1, -9], [1, 9], [1.5, -5], [2, 6]]) { const o = osc('sawtooth', f * m, t, c); o.connect(fl); o.start(t); o.stop(t + dur + 0.7); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.022, t + 0.35); g.gain.setValueAtTime(0.022, t + Math.max(0.36, dur - 0.1)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.6);
+    fl.connect(g).connect(musG);
   }
   function drum(c, t) {
-    if (c === 'k') { const o = osc('sine', 150, t), g = ac.createGain(); o.frequency.exponentialRampToValueAtTime(40, t + 0.12); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14); o.connect(g).connect(musG); o.start(t); o.stop(t + 0.16); }
-    else if (c === 's' || c === 'h') {
-      const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
-      s.buffer = noiseBuf; fl.type = c === 's' ? 'bandpass' : 'highpass'; fl.frequency.value = c === 's' ? 1800 : 7000;
-      const d = c === 's' ? 0.13 : 0.035; g.gain.setValueAtTime(c === 's' ? 0.32 : 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-      s.connect(fl).connect(g).connect(musG); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02);
-    }
+    if (c === 'k') {
+      const o = osc('sine', 160, t), g = ac.createGain(); o.frequency.exponentialRampToValueAtTime(42, t + 0.13);
+      g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24); o.connect(g).connect(musG); o.start(t); o.stop(t + 0.26);
+      hit(t, 0.012, 0.2, 'highpass', 3000);
+    } else if (c === 's') {
+      hit(t, 0.18, 0.34, 'bandpass', 1900);
+      const o = osc('triangle', 200, t), g = ac.createGain(); o.frequency.exponentialRampToValueAtTime(150, t + 0.08);
+      g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.1); o.connect(g).connect(musG); o.start(t); o.stop(t + 0.12);
+    } else if (c === 'h') hit(t, 0.03, 0.07, 'highpass', 8500);
+  }
+  function hit(t, d, v, type, fq) {
+    const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+    s.buffer = noiseBuf; fl.type = type; fl.frequency.value = fq;
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(fl).connect(g).connect(musG); s.start(t, Math.random() * 0.5); s.stop(t + d + 0.02);
   }
   function tick() {
     if (!cur || !ac) return;
     const spb = 60 / cur.bpm / 4;
     while (nextT < ac.currentTime + 0.14) {
       for (const k of ['lead', 'harm', 'bass']) { const e = cur.chans[k][step]; if (e) note(k, e.f, nextT, e.d * spb * 0.95); }
+      if (step % 16 === 0) { const b = cur.chans.bass[step]; if (b) pad(b.f, nextT, spb * 16); }
       drum(cur.chans.drum[step], nextT);
       nextT += spb; step++;
       if (step >= cur.len) { if (cur.loop) step = 0; else { cur = null; curName = null; clearInterval(timer); timer = null; return; } }

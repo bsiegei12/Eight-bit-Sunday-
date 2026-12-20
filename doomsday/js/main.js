@@ -1,36 +1,40 @@
-/* main.js — boots the game: the canvas and its crisp scaling, the fixed 60 Hz loop, the current screen,
-   settings, auto-pause, mute and full screen. */
+/* main.js — boots the game: the HD canvas (sized to the window at device resolution, drawn through gfx.js), the
+   fixed 60 Hz loop, the current screen, settings, auto-pause, mute and full screen. */
 'use strict';
 
 const Game = (() => {
-  const view = document.getElementById('game'), vctx = view.getContext('2d');
-  const cv = U.canvas(W, H), ctx = cv.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  let up = null, upx = null, k = 0;
-  const settings = Object.assign({ shake: true, crt: false }, Store.get('settings', {}));
-  let toastT = 0, toastMsg = '', crash = null;
+  const view = document.getElementById('game');
+  const ctx = GFX.init(view);
+  const settings = Object.assign({ shake: true, gfx: 'high', flash: true, zoom: true }, Store.get('settings', {}));
+  if (!GFX.Q[settings.gfx]) settings.gfx = 'high';
+  delete settings.crt;
+  let toastT = 0, toastMsg = '', crash = null, cssW = 0, cssH = 0;
 
-  /* sharp scaling: blow the 480x270 frame up by a whole number with hard pixels, then let the browser smooth only
-     the last fraction. Pixels stay square and even at any window size. */
+  /* fit 16:9 in the window; the backing store follows at device resolution, capped by the graphics setting */
   function resize() {
     const s = Math.min(innerWidth / W, innerHeight / H);
-    const cw = Math.max(W / 2, Math.floor(W * s)), ch = Math.max(H / 2, Math.floor(H * s));
+    const cw = Math.max(W / 2, Math.floor(W * s)), ch = Math.max(H / 2, Math.round(cw * H / W));
     view.style.width = cw + 'px'; view.style.height = ch + 'px';
-    const dpr = window.devicePixelRatio || 1;
-    view.width = Math.round(cw * dpr); view.height = Math.round(ch * dpr);
-    const nk = Math.max(1, Math.ceil(view.width / W - 0.01));
-    if (nk !== k) { k = nk; up = U.canvas(W * k, H * k); upx = up.getContext('2d'); }
-    document.documentElement.style.setProperty('--px', (ch / H) + 'px');
+    cssW = cw; cssH = ch;
+    GFX.setQuality(auto || settings.gfx);
+    GFX.resize(cw, ch);
   }
-  function present() {
-    if (view.width === W * k && view.height === H * k) { vctx.imageSmoothingEnabled = false; vctx.drawImage(cv, 0, 0, view.width, view.height); return; }
-    upx.imageSmoothingEnabled = false; upx.drawImage(cv, 0, 0, W * k, H * k);
-    vctx.imageSmoothingEnabled = true; vctx.imageSmoothingQuality = 'high'; vctx.drawImage(up, 0, 0, view.width, view.height);
+
+  /* if drawing is too slow for this device, step the quality down for the session (the saved setting stays) */
+  let auto = null, slowT = 0, ema = 8, gapE = 16.7;
+  function watch(ms, gap) {
+    ema += (ms - ema) * 0.05;
+    if (gap > 0 && gap < 250) gapE += (gap - gapE) * 0.03;
+    if (window.__noAutoGfx || GFX.quality === 'low') return;
+    /* slow when drawing itself takes long, or when the graphics card holds frames back (well under 40 fps) */
+    slowT = ema > 15 || gapE > 28 ? slowT + 1 : Math.max(0, slowT - 2);
+    if (slowT > 180) { auto = GFX.quality === 'high' ? 'medium' : 'low'; slowT = 0; ema = 8; gapE = 16.7; resize(); }
   }
 
   const G = {
     settings, scene: null, ctx, view,
-    save() { Store.set('settings', settings); document.body.classList.toggle('crt', !!settings.crt); },
+    save() { Store.set('settings', settings); },
+    setGfx(q) { settings.gfx = q; auto = null; G.save(); resize(); },
     go(s) { if (G.scene && G.scene.exit) G.scene.exit(); G.scene = s; if (s.enter) s.enter(); },
     toast(msg) { toastMsg = msg; toastT = 1.6; },
     pause() { if (G.scene && G.scene.pause) G.scene.pause(); },
@@ -54,33 +58,45 @@ const Game = (() => {
     G.scene.update();
     if (toastT > 0) toastT -= DT;
   }
+  function reset() {
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.filter = 'none';
+    ctx.imageSmoothingEnabled = true; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    GFX.screen(ctx);
+  }
   function draw() {
+    reset();
     if (crash) {
-      ctx.fillStyle = '#120c1c'; ctx.fillRect(0, 0, W, H);
-      FONT.draw(ctx, 'DOOM HAS SABOTAGED THE GAME!', W / 2, 90, { c: '#3aff7a', a: 'center', s: 2 });
-      FONT.wrap(crash.toUpperCase(), 420, 1, true).slice(0, 4).forEach((l, i) => FONT.draw(ctx, l, W / 2, 124 + i * 8, { c: '#ff9bb0', a: 'center', small: true }));
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#120a20'); g.addColorStop(1, '#04140a');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      FONT.draw(ctx, 'DOOM HAS SABOTAGED THE GAME!', W / 2, 84, { c: '#3aff7a', a: 'center', s: 3, ol: '#02100a' });
+      FONT.wrap(crash.toUpperCase(), 420, 1, true).slice(0, 4).forEach((l, i) => FONT.draw(ctx, l, W / 2, 124 + i * 9, { c: '#ff9bb0', a: 'center', small: true }));
       FONT.draw(ctx, 'PRESS ENTER OR TAP FOR THE MAIN MENU', W / 2, 170, { c: '#ffffff', a: 'center' });
       return;
     }
     G.scene.draw(ctx);
+    reset();
     if (toastT > 0) {
-      const w = FONT.width(toastMsg) + 12;
-      ctx.fillStyle = 'rgba(18,12,28,0.9)'; ctx.fillRect(W / 2 - w / 2, 2, w, 13);
-      FONT.draw(ctx, toastMsg, W / 2, 5, { c: '#ffd23a', a: 'center' });
+      const w = FONT.width(toastMsg) + 16, a = Math.min(1, toastT * 4);
+      ctx.globalAlpha = a;
+      GFX.rr(ctx, W / 2 - w / 2, 3, w, 14, 4); ctx.fillStyle = 'rgba(14,10,24,0.92)'; ctx.fill();
+      ctx.lineWidth = 0.6; ctx.strokeStyle = 'rgba(255,210,58,0.7)'; ctx.stroke();
+      FONT.draw(ctx, toastMsg, W / 2, 6.5, { c: '#ffd23a', a: 'center' });
+      ctx.globalAlpha = 1;
     }
   }
 
   let last = performance.now(), acc = 0;
   function loop(now) {
     requestAnimationFrame(loop);
-    acc += Math.min(0.1, Math.max(0, now - last) / 1000); last = now;
+    const gap = now - last;
+    acc += Math.min(0.1, Math.max(0, gap) / 1000); last = now;
     let n = 0;
     try {
       while (acc >= DT && n < 4) { acc -= DT; n++; step(); INP.endStep(); }
-      if (n) { draw(); present(); }
+      if (n) { const t0 = performance.now(); draw(); watch(performance.now() - t0, gap); }
     } catch (e) {
       console.error(e); crash = String(e && e.message || e); INP.endStep();
-      try { draw(); present(); } catch (e2) { /* nothing more to do */ }
+      try { draw(); } catch (e2) { /* nothing more to do */ }
     }
   }
 
@@ -98,6 +114,7 @@ const Game = (() => {
     G.go(new TitleScene());
     requestAnimationFrame(t => { last = t; loop(t); });
   };
+  G.size = () => [cssW, cssH];
   return G;
 })();
 

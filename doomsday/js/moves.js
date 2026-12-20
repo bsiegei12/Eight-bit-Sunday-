@@ -59,12 +59,13 @@ MOVES.shot = {
       const n = m.n || 1, dirs = m.both ? [1, -1] : [f.face];
       for (const d of dirs) for (let i = 0; i < n; i++) {
         const ang = ((i - (n - 1) / 2) * (m.spread || 0) + (m.pk === 'missile' ? 20 : 0)) * D2R;
-        const x = f.x + d * 10 * f.scale, y = f.y + (m.y ?? (f.big ? -28 : -20)) * f.scale;
+        const x = f.x + d * (f.big ? 14 : 10) * f.scale, y = f.y + (m.y ?? (f.big ? -26 : -20)) * f.scale;
         bt.ents.push(new Proj({ x, y, vx: Math.cos(ang) * m.spd * d, vy: -Math.sin(ang) * m.spd + (m.vy || 0), owner: f, team: f.team, dir: d,
           pk: m.pk, dmg: m.dmg, kb: m.kb, st: m.st, life: m.life || 1.2, w: (m.w || 8) * f.scale, h: (m.h || 8) * f.scale, ret: m.ret, pierce: m.pierce, homing: m.homing,
-          grav: m.grav, status: m.status, boom: m.boom, unblock: a.ult, heavy: a.ult || m.dmg >= 10 }));
+          grav: m.grav, status: m.status, boom: m.boom, bounce: m.bounce || 0, unblock: a.ult, heavy: a.ult || m.dmg >= 10 }));
       }
       if (m.bare) f.bareT = 5;
+      const hc = TRAIL[m.pk]; if (hc) bt.fx.flare(f.x + f.face * (f.big ? 14 : 10) * f.scale, f.y + (m.y ?? (f.big ? -26 : -20)) * f.scale, 12, hc[0], 0.18);
       SND.sfx(m.sfx || 'shoot');
       if (!f.onGround) f.vy = Math.min(f.vy, 0);
     }
@@ -112,7 +113,8 @@ MOVES.slam = {
     } else if (a.ph === 1) {
       a.frame = 1; f.vy = Math.max(f.vy, 520);
       if (f.onGround) {
-        a.ph = 2; a.t2 = a.t; bt.shake(7); SND.sfx('boom'); bt.fx.dust(f.x, f.y, 14); bt.fx.ring(f.x, f.y - 4, m.r, '#ffffff');
+        a.ph = 2; a.t2 = a.t; bt.shake(8); SND.sfx('boom'); bt.fx.dust(f.x, f.y, 16); bt.fx.shock(f.x, f.y, m.r, '#ffffff'); bt.fx.shock(f.x, f.y, m.r * 0.6, '#ffe9a0');
+        bt.fx.crack(f.x, f.y, m.r * 1.2); bt.fx.debris(f.x, f.y - 2, 12); bt.fx.flare(f.x, f.y - 6, m.r, '#ffe9a0', 0.3);
         bt.ents.push(new Area({ cx: f.x, cy: f.y - 10, r: m.r * f.scale, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: 24, heavy: true, unblock: a.ult }));
         if (m.wave) for (const d of [1, -1]) bt.ents.push(new Proj({ x: f.x + d * 10, y: f.y - 6, vx: d * m.wave.spd, vy: 0, owner: f, team: f.team, dir: d, pk: 'wave', dmg: m.wave.dmg, kb: [180, -200], st: 20, life: m.wave.life, w: 14, h: 12, pierce: true, ground: true }));
       }
@@ -140,8 +142,11 @@ MOVES.burst = {
     const m = a.m; a.t++;
     if (a.t < a.wind && a.t % 2) bt.fx.converge(f.x, f.cy, m.color || '#ffffff');
     if (a.t === a.wind) {
-      bt.ents.push(new Area({ cx: f.x, cy: f.cy, r: m.r * f.scale, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: m.st, heavy: true, status: m.status, color: m.color, unblock: a.ult }));
-      bt.shake(6); SND.sfx('boom'); if (a.ult) bt.flash(m.color || '#ffffff', 0.25);
+      let dmg = m.dmg, r = m.r;
+      if (m.kinetic && f.kin > 0) { dmg += f.kin; r += f.kin * 0.6; bt.fx.text(f.x, f.y - f.h - 10, 'KINETIC +' + Math.round(f.kin), m.color); f.kin = 0; }
+      bt.ents.push(new Area({ cx: f.x, cy: f.cy, r: r * f.scale, owner: f, team: f.team, dmg, kb: m.kb, st: m.st, heavy: true, status: m.status, color: m.color, unblock: a.ult }));
+      bt.fx.explosion(f.x, f.cy, r * 0.45, m.color || '#ffffff');
+      bt.shake(7); SND.sfx('boom'); if (a.ult) bt.flash(m.color || '#ffffff', 0.25);
     }
     if (a.t >= a.wind + 16) return false;
   },
@@ -154,6 +159,7 @@ MOVES.strike = {
       let tg = m.target === 'all' ? enemiesOf(bt, f) : [nearestEnemy(bt, f)].filter(Boolean);
       const xs = tg.length ? tg.map(e => e.x) : [f.x + f.face * 80];
       for (const x of xs) bt.ents.push(new Strike({ x, w: m.w, delay: m.delay, style: m.style, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: m.st, unblock: a.ult }));
+      if (m.style === 'lightning' || m.style === 'doom') bt.fx.bolt(f.hand().x, f.hand().y, f.hand().x + U.rnd(-6, 6), -10, FXDRAW.STRIKE_COL[m.style], 0.2, 0.8);
       SND.sfx('charge');
     }
     if (a.t >= a.wind + 16) return false;
@@ -173,7 +179,7 @@ MOVES.storm = {
         bt.ents.push(new Proj({ x: f.x + Math.cos(ang) * 16, y: f.cy + Math.sin(ang) * 16, vx: Math.cos(ang) * 200, vy: Math.sin(ang) * 200, owner: f, team: f.team, pk: 'ring', dmg: m.dmg, kb: m.kb, st: 16, life: 1.8, homing: 6, unblock: true }));
         SND.sfx('magic');
       } else if (m.style === 'necro' || m.style === 'debris') {
-        bt.ents.push(new Proj({ x: tx, y: -12, vx: U.rnd(-30, 30), vy: m.style === 'necro' ? 380 : 300, owner: f, team: f.team, pk: m.style, dmg: m.dmg, kb: m.kb, st: 18, life: 2, w: 8, h: 12, grav: m.style === 'debris' ? 300 : 0, unblock: true, heavy: m.style === 'debris' }));
+        bt.ents.push(new Proj({ x: tx, y: -12, vx: U.rnd(-30, 30), vy: m.style === 'necro' ? 380 : 300, owner: f, team: f.team, pk: m.style, dmg: m.dmg, kb: m.kb, st: 18, life: 2, w: m.style === 'debris' ? 14 : 8, h: 12, grav: m.style === 'debris' ? 300 : 0, unblock: true, heavy: m.style === 'debris', variant: U.rint(0, 1) }));
         if (a.k % 3 === 1) SND.sfx('whiff');
       } else bt.ents.push(new Strike({ x: tx, w: 16, delay: 0.25, style: m.style, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: 22, unblock: true }));
     }
@@ -197,8 +203,9 @@ MOVES.nova = {
   update(f, a, bt) {
     const m = a.m; a.t++;
     if (a.t < a.wind) bt.fx.converge(f.x, f.cy, U.pick(['#ffe27a', '#ffffff', '#9ff7ff']));
+    if (a.t === 1) bt.fx.rune(f.x, f.cy, 40, '#ffe27a', 1.2, false);
     if (a.t === a.wind) {
-      bt.flash('#fff6d0', 0.8); bt.shake(12); SND.sfx('boom'); SND.sfx('thunder');
+      bt.flash('#fff6d0', 0.8); bt.shake(12); SND.sfx('boom'); SND.sfx('thunder'); bt.fx.explosion(f.x, f.cy, 60, '#ffe27a'); bt.fx.ring(f.x, f.cy, 120, '#9ff7ff', 0.6, 4);
       for (const e of enemiesOf(bt, f)) e.hurt(f, { dmg: m.dmg, kb: [320, -260], st: 30, unblock: true, heavy: true, dir: U.sign(e.x - f.x) }, bt);
     }
     if (a.t >= a.wind + 30) return false;
@@ -210,24 +217,28 @@ MOVES.snap = {
     const m = a.m; a.t++;
     if (a.t < a.wind && a.t % 3 === 0) bt.fx.converge(f.hand().x, f.hand().y, U.pick(['#7a5cff', '#ff3a5a', '#3affb0', '#ffd23a', '#3aa0ff', '#ff8a1f']));
     if (a.t === a.wind) {
-      SND.sfx('snap'); bt.flash('#ffffff', 0.6); bt.shake(6);
+      SND.sfx('snap'); bt.flash('#ffffff', 0.6); bt.shake(6); bt.fx.flare(f.hand().x, f.hand().y, 50, '#ffe9a0', 0.5); bt.fx.ring(f.hand().x, f.hand().y, 60, '#ffd23a', 0.5, 3);
       for (const e of enemiesOf(bt, f)) { e.hurt(f, { dmg: e.hp * m.pct + m.dmg, raw: true, kb: [60, -120], st: 24, unblock: true, heavy: true, dir: U.sign(e.x - f.x) }, bt); bt.fx.dustOff(e); }
     }
     if (a.t >= a.wind + 30) return false;
   },
 };
 MOVES.freeze = {
-  start: () => ({ anim: 'power', wind: 12 }),
+  start: (f, m) => { if (m.style === 'void') f.voidT = 1.2; return { anim: 'power', wind: m.style === 'void' ? 20 : 12 }; },
   update(f, a, bt) {
     const m = a.m; a.t++;
     if (a.t === a.wind) {
       for (const e of enemiesOf(bt, f)) {
         if (m.style === 'web') { e.hurt(f, { dmg: m.dmg, kb: [0, 0], st: 10, unblock: true, status: { web: m.time } }, bt); bt.fx.line(f.hand().x, f.hand().y, e.x, e.cy, '#ffffff', 10); }
         else if (m.style === 'time') { e.st.time = m.time; e.pend = m.dmg; e.pendSrc = f; e.act = null; bt.fx.ring(e.x, e.cy, 16, '#3dff9a'); }
+        else if (m.style === 'lift') { e.st.lift = m.time; e.pend = m.dmg; e.pendSrc = f; e.act = null; e.vx = 0; e.vy = 0; e.state = 'idle'; bt.fx.burst(e.x, e.cy, '#ff2a4a', 10); }
+        else if (m.style === 'void') { e.st.void = m.time; e.pend = m.dmg; e.pendSrc = f; e.act = null; e.vx = 0; e.vy = 0; bt.fx.rune(e.x, e.y, 16, '#ff2050', m.time, true); }
         else { e.st.bubble = m.time; e.pend = m.dmg; e.pendSrc = f; e.act = null; e.vx = 0; e.vy = 0; bt.fx.ring(e.x, e.cy, 20, '#bff6ff'); }
       }
-      SND.sfx(m.style === 'web' ? 'web' : m.style === 'time' ? 'magic' : 'charge');
-      if (m.style === 'time') bt.flash('#3dff9a', 0.25);
+      SND.sfx(m.style === 'web' ? 'web' : m.style === 'time' ? 'magic' : m.style === 'lift' || m.style === 'void' ? 'dark' : 'charge');
+      if (m.style === 'time') { bt.flash('#3dff9a', 0.25); bt.fx.rune(f.x, f.cy, 46, '#3dff9a', 1.4, false); }
+      if (m.style === 'lift') { bt.flash('#ff2a4a', 0.2); bt.fx.rune(f.x, f.cy, 40, '#ff2a4a', 1.2, false); }
+      if (m.style === 'void') { f.voidT = m.time + 0.6; bt.dark = Math.max(bt.dark || 0, m.time + 0.5); bt.shake(5); }
     }
     if (a.t >= a.wind + 14) return false;
   },
@@ -275,7 +286,8 @@ MOVES.summon = {
         const x = U.clamp(f.x + (i % 2 ? 1 : -1) * (22 + i * 12), bt.stage.left + 12, bt.stage.right - 12);
         const s = bt.spawn(id, { team: f.team, x, y: f.y - 2, face: f.face, minion: true, owner: f, life: m.life, hpMul: m.hpMul, decoy: m.decoy, level: f.human >= 0 ? 'hard' : f.level });
         s.inv = 30; s.vy = -150;
-        bt.fx.burst(x, f.y - 14, m.who === 'heroes' ? '#ffd23a' : m.decoy ? '#5be38a' : '#9ff7ff', 12);
+        if (m.who === 'heroes') bt.fx.portal(x, f.y - 16, '#ff9b2f');
+        bt.fx.burst(x, f.y - 14, m.who === 'heroes' ? '#ffd23a' : m.decoy ? '#5be38a' : m.who === 'lwitch' ? '#3aff7a' : '#9ff7ff', 12);
       });
       if (m.who === 'heroes') bt.fx.text(f.x, f.y - 46, 'ASSEMBLE!', '#ffd23a');
       SND.sfx('summon');
@@ -288,7 +300,7 @@ MOVES.teleport = {
   update(f, a, bt) {
     const m = a.m; a.t++; a.frame = a.t >= a.wind ? 1 : 0;
     if (a.t === a.wind) {
-      const col = f.id === 'kang' ? '#7aa0ff' : '#ff9b2f';
+      const col = m.color || '#ff9b2f';
       bt.fx.portal(f.x, f.cy, col);
       const tg = nearestEnemy(bt, f);
       if (tg) { f.x = U.clamp(tg.x - (tg.face || 1) * 20, bt.stage.left + 8, bt.stage.right - 8); f.y = tg.y; f.face = U.sign(tg.x - f.x); }
@@ -323,7 +335,9 @@ MOVES.counter = {
 };
 MOVES.counterFire = (f, a, bt) => {
   const m = a.m; a.live = false;
-  bt.ents.push(new Area({ cx: f.x, cy: f.cy, r: m.r, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: 26, heavy: true, color: m.color, unblock: true }));
+  let dmg = m.dmg; if (f.kin > 0) { dmg += f.kin * 0.5; f.kin *= 0.5; }
+  bt.ents.push(new Area({ cx: f.x, cy: f.cy, r: m.r, owner: f, team: f.team, dmg, kb: m.kb, st: 26, heavy: true, color: m.color, unblock: true }));
+  bt.fx.explosion(f.x, f.cy, 18, m.color);
   bt.shake(6); SND.sfx('boom'); f.inv = 20; f.act = { kind: 'pose', anim: 'power', frame: 0, t: 0, dur: 18 };
   bt.fx.text(f.x, f.y - 40, 'COUNTER!', m.color);
 };
@@ -332,24 +346,44 @@ MOVES.rush = {
   update(f, a, bt) {
     const m = a.m; a.t++;
     if (a.ph === 0) {
-      f.vx = f.face * 430; f.vy = 0; a.dist += 430 * DT; if (a.t % 2) bt.fx.ghost(f, '#ffffff');
+      const sp = m.toss ? 360 : 430;
+      f.vx = f.face * sp; f.vy = m.toss && a.t < 8 ? -90 : 0; a.dist += sp * DT; if (a.t % 2) bt.fx.ghost(f, f.def.look.handGlow || '#ffffff');
       for (const e of enemiesOf(bt, f)) if (U.overlap(boxOf(f, [10, -16, 22, 30]), e.hurtbox())) { a.tg = e; a.ph = 1; a.t1 = a.t; f.vx = 0; break; }
       if (a.ph === 0 && (a.dist > m.range || a.t > 45)) { a.ph = 3; a.noGrav = false; }
     } else if (a.ph === 1) {
       const e = a.tg; f.vx = 0; f.vy = 0;
       if (!e.alive) { a.ph = 3; a.noGrav = false; return; }
       e.held = 12; e.x = U.clamp(f.x + f.face * (12 + e.w / 2) * f.scale, bt.stage.left + 6, bt.stage.right - 6); e.vx = 0; e.vy = 0;
-      if ((a.t - a.t1) % 5 === 0) {
-        a.anim = a.k % 2 ? 'cross' : 'jab'; a.frame = 1; a.k++;
+      if ((a.t - a.t1) % (m.toss ? 9 : 5) === 0) {
+        a.anim = m.toss ? 'kick' : a.k % 2 ? 'cross' : 'jab'; a.frame = 1; a.k++;
         e.hurt(f, { dmg: m.dmg, kb: [10, 0], st: 30, hs: 2, unblock: true, noFreeze: true, dir: f.face }, bt);
         if (a.k >= m.hits) {
-          a.ph = 2; a.t2 = a.t; a.anim = 'upper'; e.held = 0;
-          e.hurt(f, { dmg: m.fin, kb: [300, -320], st: 34, unblock: true, heavy: true, shake: 8, dir: f.face }, bt);
+          a.ph = 2; a.t2 = a.t; a.anim = m.toss ? 'slam' : 'upper'; e.held = 0;
+          if (m.toss) { e.x = U.clamp(f.x - f.face * 12, bt.stage.left + 6, bt.stage.right - 6); e.hurt(f, { dmg: m.fin, kb: [240, -150], st: 32, unblock: true, heavy: true, shake: 6, dir: -f.face }, bt); bt.fx.shock(e.x, e.y, 14); }
+          else e.hurt(f, { dmg: m.fin, kb: [300, -320], st: 34, unblock: true, heavy: true, shake: 8, dir: f.face }, bt);
           a.noGrav = false;
         }
       }
     } else if (a.ph === 2) { a.frame = 1; if (a.t - a.t2 > 22) return false; }
     else { f.vx *= 0.8; a.anim = 'idle'; if (a.t > 60) return false; }
+  },
+};
+MOVES.heal = {
+  start: () => ({ anim: 'power', wind: 16 }),
+  update(f, a, bt) {
+    const m = a.m; a.t++;
+    if (a.t === 1) bt.fx.rune(f.x, f.y, 26, '#3aff7a', 0.9, true);
+    if (a.t < a.wind && a.t % 2) bt.fx.converge(f.hand().x, f.hand().y, '#3aff7a');
+    if (a.t === a.wind) {
+      SND.sfx('heal');
+      for (const e of bt.fighters) if (e.team === f.team && e.alive && Math.hypot(e.x - f.x, e.cy - f.cy) < m.r) {
+        const amt = Math.min(m.amt, e.maxHp - e.hp); if (amt <= 0 && e !== f) continue;
+        e.hp += Math.max(0, amt); bt.fx.num(e.x, e.y - e.h - 4, '+' + Math.round(Math.max(0, amt)), '#5dff9a');
+        for (let i = 0; i < 8; i++) bt.fx.add({ k: 'ember', x: e.x + U.rnd(-7, 7), y: e.y - U.rnd(0, e.h), vy: U.rnd(-50, -20), life: U.rnd(0.4, 0.8), color: U.pick(['#3aff7a', '#b8ff5a']), size: U.rnd(1, 2) });
+        if (e !== f) bt.fx.line(f.hand().x, f.hand().y, e.x, e.cy, '#3aff7a', 14);
+      }
+    }
+    if (a.t >= a.wind + 14) return false;
   },
 };
 MOVES.decoyPop = (f, bt) => {
@@ -397,6 +431,14 @@ class Proj {
         this.set.add(e);
         e.hurt(o, { dmg: this.dmg, kb: this.kb, st: this.st, status: this.status, heavy: this.heavy, unblock: this.unblock, dir: U.sign(this.vx) || this.dir || 1, fx: this.x - (U.sign(this.vx) || 1) * 4 }, bt);
         if (this.boom) { this.explode(bt); return false; }
+        if (this.bounce > 0 && !this.back) {
+          let nx = null, bd = 190;
+          for (const e2 of bt.fighters) { if (e2.team === this.team || !e2.alive || this.set.has(e2)) continue; const d = Math.hypot(e2.x - this.x, e2.cy - this.y); if (d < bd) { bd = d; nx = e2; } }
+          if (nx) { this.bounce--; const d = Math.hypot(nx.x - this.x, nx.cy - this.y) || 1; this.vx = (nx.x - this.x) / d * this.v0; this.vy = (nx.cy - this.y) / d * this.v0; this.t = 0; bt.fx.spark(this.x, this.y, '#ffffff', 5); SND.sfx('shield'); }
+          else { this.back = true; }
+          continue;
+        }
+        if (this.ret && !this.pierce) { this.back = true; continue; }
         if (!this.pierce) { bt.fx.spark(this.x, this.y, '#ffffff', 4); return false; }
       }
     }
@@ -408,9 +450,10 @@ class Proj {
   }
   explode(bt) {
     bt.ents.push(new Area({ cx: this.x, cy: Math.min(this.y, bt.stage.floor - 6), r: this.boom, owner: this.owner, team: this.team, dmg: this.dmg * 0.6, kb: this.kb, st: this.st, heavy: true, color: '#c8a070' }));
-    bt.fx.dust(this.x, bt.stage.floor, 6); SND.sfx('boom'); bt.shake(3);
+    bt.fx.dust(this.x, bt.stage.floor, 6); bt.fx.explosion(this.x, Math.min(this.y, bt.stage.floor - 6), this.boom * 0.5, '#ffb03a'); bt.fx.debris(this.x, Math.min(this.y, bt.stage.floor - 4), 8); SND.sfx('boom'); bt.shake(4);
   }
   draw(ctx) { FXDRAW.proj(ctx, this); }
+  drawGlow(g) { FXDRAW.projGlow(g, this); }
 }
 
 class Area {
@@ -432,16 +475,21 @@ class Area {
     return this.t < this.dur + 14;
   }
   draw(ctx) { FXDRAW.area(ctx, this); }
+  drawGlow(g) { FXDRAW.areaGlow(g, this); }
 }
 
 class Strike {
-  constructor(o) { Object.assign(this, { t: 0, w: 18, delay: 0.4, kb: [60, -220], st: 24 }, o); this.set = new Set(); this.hitAt = Math.round(this.delay * 60); }
+  constructor(o) { Object.assign(this, { t: 0, w: 18, delay: 0.4, kb: [60, -220], st: 24 }, o); this.set = new Set(); this.hitAt = Math.round(this.delay * 60); this.seed = U.rint(1, 9999); }
   update(bt) {
     this.t++;
     if (this.t === this.hitAt) {
       SND.sfx(this.style === 'lightning' || this.style === 'doom' || this.style === 'pillar' ? 'thunder' : this.style === 'fist' ? 'boom' : 'dark');
       bt.shake(this.style === 'fist' ? 8 : 4);
-      if (this.style !== 'spikes') bt.flash(this.style === 'doom' ? '#3aff7a' : '#ffffff', 0.08);
+      if (this.style !== 'spikes') bt.flash(this.style === 'doom' || this.style === 'curse' ? '#3aff7a' : '#ffffff', 0.08);
+      const fl = bt.stage.floor;
+      bt.fx.dust(this.x, fl, 5); bt.fx.shock(this.x, fl, this.w, FXDRAW.STRIKE_COL[this.style] || '#ffffff');
+      if (this.style === 'fist') { bt.fx.debris(this.x, fl - 2, 10); bt.fx.crack(this.x, fl, this.w * 1.4); }
+      else if (this.style !== 'spikes') bt.fx.embers(this.x, fl - 4, 8, FXDRAW.STRIKE_COL[this.style] || '#ffffff', 120);
     }
     if (this.t >= this.hitAt && this.t < this.hitAt + 6) {
       const fl = bt.stage.floor, top = this.style === 'spikes' ? fl - 40 : 0;
@@ -455,6 +503,7 @@ class Strike {
     return this.t < this.hitAt + 16;
   }
   draw(ctx, bt) { FXDRAW.strike(ctx, this, bt); }
+  drawGlow(g, bt) { FXDRAW.strikeGlow(g, this, bt); }
 }
 
 class Beam {
@@ -462,7 +511,7 @@ class Beam {
   update(bt) {
     const f = this.f; this.t++;
     if (this.dead || f.act !== this.act || !f.alive) return false;
-    const h = f.hand(), len = this.m.len || W, th = this.m.h * f.scale;
+    const h = this.m.src === 'chest' ? { x: f.x + f.face * 4 * f.scale, y: f.y - 19 * f.scale } : f.hand(), len = this.m.len || W, th = this.m.h * f.scale;
     this.x0 = h.x; this.y = h.y; this.x1 = f.face > 0 ? Math.min(W + 10, h.x + len) : Math.max(-10, h.x - len);
     if (this.t % (this.m.tick || 5) === 1) this.set.clear();
     const box = { x: Math.min(this.x0, this.x1), y: this.y - th / 2, w: Math.abs(this.x1 - this.x0), h: th };
@@ -475,4 +524,5 @@ class Beam {
     return true;
   }
   draw(ctx) { FXDRAW.beam(ctx, this); }
+  drawGlow(g) { FXDRAW.beamGlow(g, this); }
 }

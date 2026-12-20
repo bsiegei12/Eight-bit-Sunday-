@@ -3,14 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Avengers Doomsday: 8-bit fan game</title>
-<meta name="claude:search" content="An unofficial 8-bit fan game: a retro pixel-art brawler with Avengers heroes and villains on a dark arcade screen. Play a six-chapter Hero Mode with AI allies, anyone-vs-anyone 1 vs 1 against the CPU or a friend, an Incursion bomb-defusal mode, Doom Mode where you become God Emperor Doom, and a Sandbox. Chunky pixel sprites, chiptune music, and keyboard, gamepad or touch controls, like a 16-bit arcade platform fighter.">
-<meta name="description" content="An unofficial 8-bit fan game: team up as a hero, fight anyone vs anyone, defuse the incursion bomb, or play as Doctor Doom and become God Emperor Doom.">
+<title>Avengers Doomsday: fan game</title>
+<meta name="claude:search" content="An unofficial Avengers fan game: an HD comic-style platform brawler with cel-shaded heroes and villains, glowing bloom effects, lightning, beams and cinematic ultimate cut-ins on painted parallax stages. Play a six-chapter Hero Mode with AI allies, anyone-vs-anyone 1 vs 1 with realistic power tiers, an Incursion bomb-defusal mode, Doom Mode with Latverian witches and Doombots at your side on the road to God Emperor Doom, and a Sandbox.">
+<meta name="description" content="An unofficial Avengers fan game: team up as a hero, fight anyone vs anyone with realistic power scaling, defuse the incursion bomb, or lead Doctor Doom's witches and Doombots to become God Emperor Doom.">
 <meta name="theme-color" content="#07050c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Bebas+Neue&display=swap">
 <link rel="stylesheet" href="css/game.css">
 </head>
 <body>
-<h1 class="sr">Avengers Doomsday: an unofficial 8-bit fan game</h1>
+<h1 class="sr">Avengers Doomsday: an unofficial fan game</h1>
 <main class="stage">
   <canvas id="game" width="480" height="270" tabindex="0" aria-label="Game screen. Use the keyboard, a gamepad or touch to play."></canvas>
 </main>
@@ -27,6 +30,7 @@
 <button type="button" class="pausebtn" aria-label="Pause">II</button>
 <noscript><p class="nojs">This game needs JavaScript turned on.</p></noscript>
 <script src="js/util.js"></script>
+<script src="js/gfx.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/input.js"></script>
 <script src="js/sprites.js"></script>

@@ -7,7 +7,7 @@ const TIPS = {
   versus: 'KNOCK OUT YOUR RIVAL TO WIN A ROUND. HOLD DOWN TO GUARD; DOWN + LEFT OR RIGHT ROLLS.',
   hero: 'CLEAR THE WAVES, THEN BEAT THE BOSS. YOUR TWO ALLIES FOLLOW YOUR LEAD.',
   incursion: 'HOLD DOWN AT THE BOMB TO DISABLE A LOCK. VILLAINS ON THE BOMB SPEED UP THE TIMER. TAKING A HIT COSTS PROGRESS.',
-  doom: 'DEFEAT EVERY HERO. EACH ONE BRINGS DOOM CLOSER TO GODHOOD.',
+  doom: 'DEFEAT EVERY HERO. EACH ONE BRINGS DOOM CLOSER TO GODHOOD. YOUR WITCHES HEAL YOU AND FALLEN DOOMBOTS ARE REPLACED.',
   sandbox: 'SANDBOX TOOLS: SPAWN ANYONE ON EITHER SIDE, CHANGE GRAVITY, SPEED, STAGE AND MORE.',
 };
 
@@ -118,28 +118,33 @@ class ResultsScene {
   enter() { SND.play(this.res.win ? 'victory' : 'defeat'); }
   update() { this.t += DT; if (this.t < 0.5) return; this.m.update(INP.menu()); }
   draw(ctx) {
-    const r = this.res;
-    menuBack(ctx, this.stage, 0.62);
-    const s = FONT.width(r.title, 3) < W - 24 ? 3 : 2;
-    txt(ctx, r.title, W / 2, 12, { c: r.win ? '#ffd23a' : '#ff6a6a', a: 'center', s });
-    txt(ctx, r.sub, W / 2, 40, { c: '#ffffff', a: 'center' });
-    if (this.stats) txt(ctx, this.stats, W / 2, 52, { c: '#a898c0', a: 'center', small: true });
-    if (this.def) {
-      const d = this.def, img = SPR.get(d, this.pose, Math.floor(this.t * 2.5)), an = SPR.anchor(d), sc = d.build === 'big' ? 2 : 3;
-      ctx.drawImage(img, Math.round(110 - an.ox * sc), Math.round(232 - an.oy * sc), img.width * sc, img.height * sc);
-      if (r.winner && d.quote) {
-        const lines = FONT.wrap('"' + d.quote + '"', 170, 1, true);
-        box(ctx, 22, 66, 180, lines.length * 8 + 8, 'rgba(14,8,26,0.92)', '#6a5a8e');
-        lines.forEach((l, k) => txt(ctx, l, 112, 70 + k * 8, { c: '#ffffff', a: 'center', small: true }));
-      }
-    }
+    const r = this.res, t = this.t;
+    const fy = menuBack(ctx, this.stage, 0.58);
+    lightOn();
     if (this.other) {
-      const d = this.other, img = SPR.get(d, 'hurt', 0), an = SPR.anchor(d);
-      ctx.save(); ctx.translate(222, 232); ctx.scale(-1, 1); ctx.globalAlpha = 0.85; ctx.drawImage(img, -an.ox, -an.oy); ctx.restore();
+      shadowAt(ctx, 214, fy, 16, 0.5);
+      ctx.globalAlpha = 0.9; figure(ctx, this.other, 'hurt', 0, 214, fy, this.other.build === 'big' ? 1.7 : 2.1, -1, { t }); ctx.globalAlpha = 1;
+    }
+    if (this.def) {
+      const d = this.def, sc = d.build === 'big' ? 2.8 : 3.5, rise = U.ease(Math.min(1, t * 3));
+      shadowAt(ctx, 112, fy, 26, 0.7);
+      figure(ctx, d, this.pose, this.pose === 'victory' ? t * 2 : 0, 112, fy + (1 - rise) * 10, sc, 1, { t });
+    }
+    lightOff(ctx);
+    const s = FONT.width(r.title, 3.4, false, true) < W - 24 ? 3.4 : 2.4, inn = U.ease(Math.min(1, t * 4));
+    ctx.globalAlpha = inn;
+    txt(ctx, r.title, W / 2, 10 + (1 - inn) * -10, { c: r.win ? '#ffd23a' : '#ff6a6a', a: 'center', s, disp: true, sh: 'rgba(0,0,0,0.6)' });
+    ctx.globalAlpha = 1;
+    txt(ctx, r.sub, W / 2, 42, { c: '#ffffff', a: 'center', s: 1.1 });
+    if (this.stats) txt(ctx, this.stats, W / 2, 55, { c: '#b8acd0', a: 'center', small: true });
+    if (this.def && r.winner && this.def.quote) {
+      const lines = FONT.wrap('\u201c' + this.def.quote + '\u201d', 168, 1, true);
+      box(ctx, 26, 68, 178, lines.length * 8 + 9, 'rgba(10,6,22,0.88)', '#7a6aae', 6);
+      lines.forEach((l, k) => txt(ctx, l, 115, 73 + k * 8, { c: '#ffffff', a: 'center', small: true }));
     }
     const n = this.m.items.length;
-    box(ctx, 300 - 92, 120, 184, n * 14 + 8, 'rgba(20,12,36,0.92)');
-    this.m.draw(ctx, 300, 127, { lh: 14 });
+    box(ctx, 300 - 94, 118, 188, n * 14 + 10, 'rgba(14,9,28,0.88)', '#6a5aa8', 7);
+    this.m.draw(ctx, 300, 126, { lh: 14 });
     footer(ctx);
   }
 }
@@ -162,27 +167,33 @@ class EndingScene {
   draw(ctx) {
     const t = this.t;
     if (this.kind === 'doom') {
-      menuBack(ctx, 'battleworld', 0.3);
-      ctx.fillStyle = 'rgba(255,226,122,' + (0.12 + Math.sin(t * 2) * 0.06) + ')'; ctx.fillRect(200, 120, 80, 116);
-      const g = CHAR.ged, img = SPR.get(g, 'victory', Math.floor(t * 2)), an = SPR.anchor(g);
-      ctx.drawImage(img, Math.round(240 - an.ox * 2), Math.round(234 - an.oy * 2), img.width * 2, img.height * 2);
+      const fy = menuBack(ctx, 'battleworld', 0.28);
+      const g = lightOn();
+      g.save(); g.translate(240, fy - 60);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + t * 0.1; g.globalAlpha = 0.08 + 0.05 * Math.sin(t * 1.5 + i); g.fillStyle = '#ffe27a'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 320, a, a + 0.1); g.fill(); }
+      g.restore(); g.globalAlpha = 1;
       ['cap', 'ironman', 'thor', 'strange', 'spidey', 'witch', 'panther', 'marvel'].forEach((id, i) => {
-        const d = CHAR[id], im = SPR.get(d, 'guard', 0), a = SPR.anchor(d), left = i < 4, x = left ? 50 + i * 34 : 330 + (i - 4) * 34;
-        ctx.save(); ctx.translate(x, 236); if (!left) ctx.scale(-1, 1); ctx.drawImage(im, -a.ox, -a.oy); ctx.restore();
+        const left = i < 4, x = left ? 36 + i * 36 : 444 - (i - 4) * 36, d = CHAR[id];
+        shadowAt(ctx, x, fy, 12, 0.5); figure(ctx, d, 'kneel', 0, x, fy, d.build === 'big' ? 1.5 : 1.8, left ? 1 : -1, { t });
       });
+      shadowAt(ctx, 240, fy, 30, 0.7);
+      figure(ctx, CHAR.ged, 'victory', t * 1.4, 240, fy, 2.7, 1, { t });
+      lightOff(ctx);
     } else {
-      menuBack(ctx, 'nyc', 0.3);
+      const fy = menuBack(ctx, 'nyc', 0.28);
+      lightOn();
       const ids = HEROES.filter(h => h !== this.hero).slice(0, 14);
       ids.forEach((id, i) => {
-        const d = CHAR[id], im = SPR.get(d, 'victory', Math.floor(t * 2 + i)), a = SPR.anchor(d), x = i < 7 ? 22 + i * 26 : 280 + (i - 7) * 26;
-        ctx.save(); ctx.translate(x, 236); if (i >= 7) ctx.scale(-1, 1); ctx.drawImage(im, -a.ox, -a.oy); ctx.restore();
+        const left = i < 7, x = left ? 20 + i * 27 : 460 - (i - 7) * 27, d = CHAR[id];
+        shadowAt(ctx, x, fy, 10, 0.5); figure(ctx, d, 'victory', t * 1.6 + i * 0.6, x, fy, d.build === 'big' ? 1.3 : 1.6, left ? 1 : -1, { t });
       });
-      if (this.hero) { const d = CHAR[this.hero], im = SPR.get(d, 'victory', Math.floor(t * 2)), a = SPR.anchor(d), sc = d.build === 'big' ? 2 : 3; ctx.drawImage(im, Math.round(240 - a.ox * sc), Math.round(238 - a.oy * sc), im.width * sc, im.height * sc); }
+      if (this.hero) { const d = CHAR[this.hero]; shadowAt(ctx, 240, fy, 26, 0.7); figure(ctx, d, 'victory', t * 1.8, 240, fy, d.build === 'big' ? 2.6 : 3.2, 1, { t }); }
+      lightOff(ctx);
     }
     let y = 14;
     this.lines().forEach(([s, c, sc], k) => {
       if (t < 0.5 + k * 0.7) return;
-      txt(ctx, s, W / 2, y, { c, a: 'center', s: sc, small: sc === 1 });
+      txt(ctx, s, W / 2, y, { c, a: 'center', s: sc, small: sc === 1, sh: sc > 1 ? 'rgba(0,0,0,0.6)' : undefined });
       y += sc === 1 ? 10 : sc * 7 + 6;
     });
     if (t > 2.5 && Math.floor(t * 2) % 2) txt(ctx, INP.touchMode ? 'TAP TO CONTINUE' : 'PRESS ENTER', W / 2, H - 20, { c: '#ffffff', a: 'center', small: true });
@@ -192,7 +203,7 @@ class EndingScene {
 
 /* ---------------- how the screens connect ---------------- */
 const Flow = {
-  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier' },
+  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, even: false, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier' },
   cyc(list, v, d) { const i = Math.max(0, list.indexOf(v)); return list[(i + d + list.length) % list.length]; },
   menu(i = 0) { Game.go(new MainMenu(i)); },
   demo() {
@@ -236,8 +247,10 @@ const Flow = {
       { label: () => 'OPPONENT: ' + (c.p2human ? 'PLAYER 2' : 'CPU'), lr: () => { c.p2human = !c.p2human; } },
       { label: () => 'CPU LEVEL: ' + c.level.toUpperCase(), lr: d => { c.level = this.cyc(['easy', 'normal', 'hard', 'legend'], c.level, d); }, dis: () => c.p2human },
       { label: () => 'ROUNDS: BEST OF ' + c.rounds, lr: d => { c.rounds = this.cyc([1, 3, 5], c.rounds, d); } },
+      { label: () => 'POWER SCALING: ' + (c.even ? 'EVEN FIGHT' : 'REALISTIC'), lr: () => { c.even = !c.even; } },
       { label: 'CHOOSE FIGHTERS', ok: () => this.versusPick() },
-    ], () => this.menu(1), () => c.p2human ? 'TWO PLAYERS, ONE KEYBOARD: P1 USES W A S D WITH F G H R. P2 USES THE ARROWS WITH J K L I. GAMEPADS WORK TOO.' : 'ANYONE VS ANYONE: PICK YOUR FIGHTER, THEN PICK WHO THE CPU PLAYS.'));
+    ], () => this.menu(1), () => (c.even ? 'EVEN FIGHT: EVERYONE FIGHTS ON THE SAME POWER TIER, SO ONLY SKILL AND MOVES MATTER. ' : 'REALISTIC: EVERY FIGHTER HAS THEIR TRUE POWER TIER, FROM STREET LEVEL TO BEYOND. A COSMIC BEING WILL CRUSH A STREET-LEVEL HERO. ')
+      + (c.p2human ? 'TWO PLAYERS: P1 USES W A S D WITH F G H R, P2 THE ARROWS WITH J K L I. GAMEPADS WORK TOO.' : 'PICK YOUR FIGHTER, THEN WHO THE CPU PLAYS.')));
   },
   versusPick() {
     const c = this.c; INP.twoP = c.p2human;
@@ -247,7 +260,7 @@ const Flow = {
   versusStage() { Game.go(new StageSelect(id => { this.c.stage = id; this.versusGo(); }, () => this.versusPick())); },
   versusGo() {
     const c = Object.assign({}, this.c);
-    Game.go(new BattleScene(() => ({ stage: c.stage, mode: new VersusMode({ p1: c.p1, p2: c.p2, p2human: c.p2human, level: c.level, rounds: c.rounds, stage: c.stage }) }), { kind: 'versus', menu: 1 }));
+    Game.go(new BattleScene(() => ({ stage: c.stage, mode: new VersusMode({ p1: c.p1, p2: c.p2, p2human: c.p2human, level: c.level, rounds: c.rounds, stage: c.stage, even: !!c.even }) }), { kind: 'versus', menu: 1 }));
   },
 
   /* incursion */
@@ -270,7 +283,7 @@ const Flow = {
       { label: () => 'STAGE ' + (c.doomStage + 1) + ': ' + DOOM_STAGES[c.doomStage].title, lr: d => { c.doomStage = U.clamp(c.doomStage + d, 0, max); } },
       this.diffItem(),
       { label: 'BEGIN THE CONQUEST', ok: () => this.doomStage(c.doomStage) },
-    ], () => this.menu(3), () => 'YOU ARE DOCTOR DOOM. EVERY HERO YOU DEFEAT FEEDS YOUR GODHOOD. FILL IT, SEIZE THE POWER OF THE BEYONDERS AND BECOME GOD EMPEROR DOOM.   STAGES CLEARED: ' + prog + '/' + DOOM_STAGES.length);
+    ], () => this.menu(3), () => 'YOU ARE DOCTOR DOOM, AND YOUR LATVERIAN WITCHES AND DOOMBOTS FIGHT AT YOUR SIDE. EVERY HERO YOU DEFEAT FEEDS YOUR GODHOOD. FILL IT, SEIZE THE POWER OF THE BEYONDERS AND BECOME GOD EMPEROR DOOM.   STAGES CLEARED: ' + prog + '/' + DOOM_STAGES.length);
     s.bg = 'latveria'; Game.go(s);
   },
   doomStage(k, god) {
