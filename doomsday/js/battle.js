@@ -5,6 +5,16 @@
    darkness, banners). */
 'use strict';
 
+/* a soft-edged disc, used to thin the light layer around a fighter */
+let shadeCv = null;
+function shadeImg() {
+  if (!shadeCv) {
+    shadeCv = U.canvas(64, 64); const c = shadeCv.getContext('2d'), gr = c.createRadialGradient(32, 32, 2, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.5, 'rgba(0,0,0,0.92)'); gr.addColorStop(0.75, 'rgba(0,0,0,0.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 64, 64);
+  }
+  return shadeCv;
+}
 class Battle {
   constructor(o) {
     this.stage = STAGES[o.stage || 'nyc'];
@@ -15,7 +25,9 @@ class Battle {
     this.t = 0; this.shakeT = 0; this.shakeA = 0; this.flashC = null; this.flashT = 0; this.flashM = 1;
     this.sf = null; this.acc = 0; this.viewTeam = 1; this.slow = 0; this.paused = false; this.over = false;
     this.banner = null; this.dark = 0; this.impact = null; this.frames = 0;
-    this.cam = { x: W / 2, y: H / 2, z: 1 }; this.camSet = false;
+    this.cam = { x: W / 2, y: H / 2, z: 1, b: 1 }; this.camSet = false;
+    this.kick = 0;   // a heavy blow bumps the zoom for an instant
+    this.dim = 0;    // a mode can turn the lights down
   }
   spawn(id, o = {}) {
     const f = new Fighter(id, o);
@@ -82,7 +94,7 @@ class Battle {
   /* ---------- camera ---------- */
   /* frame everyone who is still fighting, zoom in when they are close together, punch in on an ultimate */
   camera() {
-    const c = this.cam, zmax = Game.settings.zoom === false ? 1 : 1.42;
+    const c = this.cam, zmax = Game.settings.zoom === false ? 1 : 1.95;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, n = 0;
     const add = (ax, ay, bx, by) => { x0 = Math.min(x0, ax); x1 = Math.max(x1, bx); y0 = Math.min(y0, ay); y1 = Math.max(y1, by); n++; };
     for (const f of this.fighters) {
@@ -92,7 +104,7 @@ class Battle {
     if (this.mode && this.mode.camPts) for (const p of this.mode.camPts(this)) add(p.x - 20, p.y - 30, p.x + 20, p.y);
     let tx = W / 2, ty = H / 2, tz = 1;
     if (n) {
-      const mx = 70, mt = 50, mb = 30, bw = x1 - x0 + mx * 2, bh = y1 - y0 + mt + mb;
+      const mx = 58, mt = 44, mb = 24, bw = x1 - x0 + mx * 2, bh = y1 - y0 + mt + mb;
       tz = U.clamp(Math.min(W / bw, H / bh), 1, zmax);
       tx = (x0 + x1) / 2; ty = (y0 + y1) / 2 - (mt - mb) / 2;
     }
@@ -102,8 +114,9 @@ class Battle {
       tz = U.lerp(tz, Math.min(1.9, tz + 0.5), u); tx = U.lerp(tx, f.x, u); ty = U.lerp(ty, f.cy - 6, u); kz = 0.25; kp = 0.25;
     }
     const clampC = z => { const hw = W / (2 * z), hh = H / (2 * z); c.x = U.clamp(c.x, hw, W - hw); c.y = U.clamp(c.y, hh, H - hh); };
-    if (!this.camSet) { c.x = tx; c.y = ty; c.z = tz; this.camSet = true; clampC(c.z); return; }
-    c.z += (tz - c.z) * kz; c.x += (tx - c.x) * kp; c.y += (ty - c.y) * kp;
+    this.kick *= 0.84;
+    if (!this.camSet) { c.x = tx; c.y = ty; c.z = c.b = tz; this.camSet = true; clampC(c.z); return; }
+    c.b += (tz - c.b) * (tz < c.b ? kz * 1.7 : kz); c.z = c.b * (1 + (zmax > 1 ? this.kick : 0)); c.x += (tx - c.x) * kp; c.y += (ty - c.y) * kp;
     clampC(c.z);
   }
 
@@ -120,6 +133,7 @@ class Battle {
     GFX.world(ctx, cam, sx, sy);
     if (this.mode && this.mode.drawBack) this.mode.drawBack(ctx, this);
     for (const f of fs) if (f.state === 'ko' && !f.gone) f.draw(ctx, this);
+    if (this.stage.shine && GFX.quality === 'high' && fs.length < 9) for (const f of fs) this.reflect(ctx, f);
     for (const f of fs) if (f.state !== 'ko' && !f.gone) this.shadow(ctx, f);
     for (const f of fs) if (f.state !== 'ko' && !f.gone) f.draw(ctx, this);
     for (const e of this.ents) e.draw(ctx, this);
@@ -132,6 +146,7 @@ class Battle {
 
     /* darkness: the Void swallowing the light, and the world dimming behind an ultimate */
     let dk = this.dark > 0 ? Math.min(1, this.dark * 2.5) * 0.66 : 0;
+    if (this.dim > 0) dk = Math.max(dk, this.dim);
     if (this.sf) dk = Math.max(dk, 0.55 * Math.min(1, this.sf.t / 5) * Math.min(1, (this.sf.dur - this.sf.t) / 6));
     if (dk > 0) {
       GFX.screen(ctx); ctx.fillStyle = this.dark > 0 ? 'rgba(10,0,8,' + dk + ')' : 'rgba(4,2,14,' + dk + ')'; ctx.fillRect(-2, -2, W + 4, H + 4);
@@ -143,9 +158,16 @@ class Battle {
     g.globalAlpha = 1 - dk * 0.8; STAGES.glow(g, this.stage, cam, sx, sy, this.t); g.globalAlpha = 1;
     GFX.world(g, cam, sx, sy, 1, GFX.gk);
     if (this.mode && this.mode.drawGlow) this.mode.drawGlow(g, this);
-    for (const f of fs) f.drawGlow(g, this);
     for (const e of this.ents) if (e.drawGlow) e.drawGlow(g, this);
     this.fx.glow(g);
+    /* thin the light where a fighter stands, so blasts glow around people instead of hiding them */
+    g.globalCompositeOperation = 'destination-out';
+    for (const f of fs) if (!f.gone && f.state !== 'ko') {
+      const h = f.h * f.scale; g.globalAlpha = 0.86 * f.alphaNow(this);
+      g.drawImage(shadeImg(), f.x - h * 0.62, f.y - h * 1.32, h * 1.24, h * 1.6);
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = 'lighter';
+    for (const f of fs) f.drawGlow(g, this);
     GFX.bloom(ctx, 1 + dk * 0.4);
 
     /* numbers, call-outs and name tags */
@@ -161,6 +183,14 @@ class Battle {
     if (this.banner && !this.sf) this.drawBanner(ctx);
     if (this.sf) this.drawSuper(ctx);
     GFX.screen(ctx); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+  /* a dim mirror image on polished or rain-wet ground */
+  reflect(ctx, f) {
+    const fl = this.stage.floor, up = fl - f.y; if (f.gone || up > 70) return;
+    const a = this.stage.shine * (1 - up / 70) * f.alphaNow(this); if (a < 0.02) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(-4, fl + 1, W + 8, H - fl); ctx.clip(); ctx.globalAlpha = a;
+    ctx.translate(f.x + Math.sin(this.t * 3 + f.uid) * 0.3, fl + up * 0.7); ctx.scale(f.face * f.scale, -f.scale * 0.7);
+    SPR.draw(ctx, f.drawDef(), f.rig, { t: f.t, bare: f.bareT > 0 }); ctx.restore();
   }
   shadow(ctx, f) {
     let gy = this.stage.floor;

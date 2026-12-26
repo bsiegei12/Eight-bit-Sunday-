@@ -276,20 +276,21 @@ const ROSTER = [
     quote: 'BY DOOM\'S WILL.' },
 ];
 
-const CHAR = {};
-for (const c of ROSTER) {
+const CHAR = {}, HEROES = [], VILLAINS = [];
+/* work out a character's fighting numbers and add them to the lists (cast.js uses this too) */
+function enlist(c) {
   const T = TIERS[c.tier];
   c.hpK = c.hpK || 1; c.dmgK = c.dmgK || 1; c.defK = c.defK || 1; c.weight = c.weight || 1;
   c.hp = Math.round(T.hp * c.hpK); c.dmg = T.dmg * c.dmgK; c.def = T.def * c.defK;
   for (const m of [c.spc, c.pow, c.ult]) if (m && m.stun !== undefined && m.st === undefined) m.st = m.stun;
   CHAR[c.id] = c;
+  if (c.side === 'hero') HEROES.push(c.id); else if (c.side === 'villain' && !c.unlock) VILLAINS.push(c.id);
 }
+ROSTER.forEach(enlist);
 /* stats for a fight: realistic (the character's own tier) or even (everyone on the powerhouse tier) */
 function statsOf(def, even) {
   if (!even || def.side === 'minion') return { hp: def.hp, dmg: def.dmg, def: def.def };
   const T = TIERS[3];
   return { hp: Math.round(T.hp * (def.hpK > 1 ? 1.05 : def.hpK < 1 ? 0.95 : 1)), dmg: T.dmg, def: T.def };
 }
-const HEROES = ROSTER.filter(c => c.side === 'hero').map(c => c.id);
-const VILLAINS = ROSTER.filter(c => c.side === 'villain' && !c.unlock).map(c => c.id);
 const unlocked = id => !CHAR[id].unlock || !!(Store.get('unlocks', {})[CHAR[id].unlock]);

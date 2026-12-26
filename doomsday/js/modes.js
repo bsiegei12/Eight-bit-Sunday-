@@ -208,12 +208,12 @@ class HeroMode extends Mode {
 
 /* ======================= INCURSION ======================= */
 class IncursionMode extends Mode {
-  constructor(cfg) { super(cfg); this.lives = this.D.lives; this.time = Math.round(180 * this.D.timer); this.locks = 3; this.prog = 0; this.music = 'incursion'; this.bomb = { x: 240, y: 236, armed: true }; this.n = 0; this.trT = 0; this.ovT = 0; this.beep = 0; }
+  constructor(cfg) { super(cfg); this.lives = this.D.lives; this.time = Math.round((180 + Math.max(0, 3 - (CHAR[cfg.hero].tier || 3)) * 25) * this.D.timer); this.locks = 3; this.prog = 0; this.music = 'incursion'; this.bomb = { x: 240, y: 236, armed: true }; this.n = 0; this.trT = 0; this.ovT = 0; this.beep = 0; }
   setup(bt) {
     INP.twoP = false; this.bomb.y = bt.stage.floor;
     this.res = resolveOf(this.cfg.hero);
     // one hero against a whole cabal: they dig deep
-    this.p = this.hero(bt, this.cfg.hero, 110, { hpMul: this.res.hpMul * 1.3 });
+    this.p = this.hero(bt, this.cfg.hero, 110, { hpMul: this.res.hpMul * 1.6 });
     bt.say('DEFUSE THE INCURSION BOMB!', '#ff4a6a', 2.4);
     this.later(bt.t + 1.6, () => this.wave(bt));
   }
@@ -233,7 +233,7 @@ class IncursionMode extends Mode {
     const p = this.p, B = this.bomb, foes = bt.teamAlive(2);
     if (B.armed) {
       let over = 0; for (const e of foes) if (Math.abs(e.x - B.x) < 20 && Math.abs(e.y - B.y) < 6) over += e.def.side === 'villain' ? 1 : 0.4;
-      this.over = over; this.rate = 1 + over * 0.75;
+      this.over = over; this.rate = 1 + over * 0.55;
       this.time -= DT * this.rate;
       if (over && (this.ovT -= DT) <= 0) { this.ovT = 1; bt.fx.text(B.x, B.y - 46, 'OVERLOAD!', '#ff4a4a'); SND.sfx('alarm'); }
       if (p.lastHit < DT * 1.5 && this.prog > 0) this.prog = Math.max(0, this.prog - 0.08);
@@ -256,7 +256,7 @@ class IncursionMode extends Mode {
   }
   lockDone(bt) {
     const B = this.bomb, p = this.p; this.locks--; this.prog = 0; SND.sfx('defuse'); bt.flash('#9ff7ff', 0.3); bt.shake(4);
-    if (p.alive) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3); bt.fx.text(p.x, p.y - 40, '+HEALTH', '#5be38a'); SND.sfx('heal'); }
+    if (p.alive) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4); bt.fx.text(p.x, p.y - 40, '+HEALTH', '#5be38a'); SND.sfx('heal'); }
     bt.ents.push(new Area({ cx: B.x, cy: B.y - 12, r: 72, owner: this.p, team: 1, dmg: 6, kb: [320, -220], st: 24, heavy: true, color: '#9ff7ff', unblock: true }));
     if (this.locks > 0) { bt.say('LOCK ' + (3 - this.locks) + ' OF 3 DISABLED!', '#9ff7ff', 1.8); this.later(bt.t + 1.4, () => this.wave(bt)); }
     else {

@@ -170,11 +170,20 @@ const STAGES = (() => {
       for (let k = 0; k < 2; k++) { let px = x + w * (0.25 + k * 0.45), py = y + 4; c.moveTo(px, py); for (let i = 0; i < 4; i++) { px += (r() - 0.5) * 6; py += 2 + r() * 2; c.lineTo(px, py); } }
       c.stroke(); c.globalAlpha = 1;
     },
+    /* a wrought-iron balcony hung from chains, with flower boxes */
+    iron(c, p) {
+      const { x, y, w } = p;
+      c.strokeStyle = 'rgba(14,16,28,0.9)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(x + 4, y); c.lineTo(x + 14, y - 40); c.moveTo(x + w - 4, y); c.lineTo(x + w - 14, y - 40); c.stroke();
+      slab(c, x, y, w, 5, '#7a88a8', '#2c3450', '#12162a', 1.2);
+      c.strokeStyle = '#161a2e'; c.lineWidth = 0.8;
+      for (let i = x + 6; i < x + w - 5; i += 9) { c.beginPath(); c.moveTo(i, y + 5); c.quadraticCurveTo(i + 4.5, y + 13, i + 9, y + 5); c.stroke(); c.beginPath(); c.arc(i + 4.5, y + 7, 1.2, 0, TAU); c.stroke(); }
+    },
   };
   const PLATGLOW = {
     tech(g, p, t) { GFX.strokePts(g, [[p.x + 6, p.y + 3.6], [p.x + p.w - 6, p.y + 3.6]], 1.6, '#6fd3ff', 0.55 + Math.sin(t * 2.4 + p.x) * 0.2); },
     rock(g, p, t) { GFX.dot(g, p.x + p.w / 2, p.y + 9, p.w * 0.45, '#ff4a8a', 0.18 + Math.sin(t * 2 + p.x) * 0.06); },
     gold(g, p) { GFX.dot(g, p.x + p.w / 2, p.y, p.w * 0.4, '#ffe9a0', 0.06); },
+    iron(g, p, t) { for (const lx of [p.x + 5, p.x + p.w - 5]) { GFX.hot(g, lx, p.y + 9, 3.4 + Math.sin(t * 7 + lx) * 0.4, '#ffc46a', 0.85); GFX.dot(g, lx, p.y + 9, 20, '#ff9a3a', 0.22); } },
   };
 
   /* ---------------- the stages ---------------- */
@@ -317,7 +326,7 @@ const STAGES = (() => {
       } },
 
     /* ===== ASGARD: a golden city under a cosmic night, the rainbow bridge underfoot ===== */
-    { id: 'asgard', name: 'ASGARD', music: 'battle', plat: 'gold', floor: 234, seed: 23, tint: '#9ff7ff',
+    { id: 'asgard', name: 'ASGARD', music: 'battle', plat: 'gold', shine: 0.16, floor: 234, seed: 23, tint: '#9ff7ff',
       plats: [{ x: 66, y: 170, w: 84 }, { x: 330, y: 170, w: 84 }, { x: 198, y: 118, w: 84 }],
       layers: [
         { p: 0.06,
@@ -541,7 +550,7 @@ const STAGES = (() => {
       } },
 
     /* ===== BATTLEWORLD: the patchwork world of the God Emperor ===== */
-    { id: 'battleworld', name: 'BATTLEWORLD', music: 'boss', plat: 'gold', floor: 236, seed: 59, tint: '#ffe27a',
+    { id: 'battleworld', name: 'BATTLEWORLD', music: 'boss', plat: 'gold', shine: 0.12, floor: 236, seed: 59, tint: '#ffe27a',
       plats: [{ x: 48, y: 174, w: 92 }, { x: 340, y: 174, w: 92 }, { x: 190, y: 124, w: 100 }],
       layers: [
         { p: 0.06,
@@ -591,7 +600,7 @@ const STAGES = (() => {
       frontGlow(g, S, t) { for (const p of S.plats) PLATGLOW.gold(g, p, t); GFX.dot(g, W / 2, S.floor + 6, 120, '#ffe9a0', 0.06); } },
 
     /* ===== HELICARRIER: the flight deck above a sea of clouds ===== */
-    { id: 'carrier', name: 'HELICARRIER', music: 'battle', plat: 'steel', floor: 232, seed: 71, tint: '#bfe4ff',
+    { id: 'carrier', name: 'HELICARRIER', music: 'battle', plat: 'steel', shine: 0.1, floor: 232, seed: 71, tint: '#bfe4ff',
       plats: [{ x: 76, y: 172, w: 84 }, { x: 320, y: 172, w: 84 }, { x: 200, y: 122, w: 80 }],
       layers: [
         { p: 0.06,
@@ -650,6 +659,62 @@ const STAGES = (() => {
         for (const p of S.plats) PLAT.steel(c, p);
       },
       frontGlow(g, S, t) { for (let x = 12; x < W; x += 34) { const on = Math.floor(t * 3 - x / 34) % 6 === 0; GFX.hot(g, x, S.floor - 0.6, on ? 5 : 2.2, on ? '#ffffff' : '#9ff0ff', on ? 0.9 : 0.4); } } },
+    /* ===== THE LAMPLIT QUARTER: crooked canal houses, gas lamps and rain that has just stopped ===== */
+    { id: 'quarter', name: 'LAMPLIT QUARTER', music: 'court', plat: 'iron', floor: 236, seed: 41, tint: '#ffb45a', shine: 0.3,
+      plats: [{ x: 48, y: 178, w: 88 }, { x: 344, y: 178, w: 88 }, { x: 190, y: 128, w: 100 }],
+      layers: [
+        { p: 0.06,
+          paint(c, S, r) {
+            vgrad(c, 0, H, [[0, '#050a1c'], [0.35, '#0c1c38'], [0.62, '#17405a'], [0.82, '#3a6c74'], [1, '#c98a5a']]);
+            stars(c, r, 120, 0, 120, ['#ffffff', '#bfe8ff', '#ffe2b0']);
+            light(c, 118, 74, 130, '#ffe6b8', 0.3); const mg = c.createRadialGradient(108, 64, 4, 118, 74, 34); mg.addColorStop(0, '#fffaf0'); mg.addColorStop(1, '#e8cfa0'); c.fillStyle = mg; c.beginPath(); c.arc(118, 74, 30, 0, TAU); c.fill();
+            c.fillStyle = 'rgba(170,130,90,0.28)'; for (const [dx, dy, q] of [[-9, -8, 6], [8, 3, 8], [-6, 12, 4], [13, -13, 3.4]]) { c.beginPath(); c.arc(118 + dx, 74 + dy, q, 0, TAU); c.fill(); }
+            for (let i = 0; i < 8; i++) cloud(c, r, r() * W, 70 + r() * 90, 80 + r() * 80, 4 + r() * 6, 'rgba(120,170,190,0.5)', 'rgba(20,50,80,0.4)', 0.45);
+          } },
+        { p: 0.3,
+          paint(c, S, r) {
+            /* the far bank: steep roofs, a leaning clock tower, all of it in silhouette with a few lit windows */
+            for (let x = -10; x < W + 10;) {
+              const w = 20 + r() * 16, h = 60 + r() * 46, y = 244 - h; c.fillStyle = r() < 0.5 ? '#16304a' : '#122840'; c.fillRect(x, y, w, h);
+              c.beginPath(); c.moveTo(x - 1.5, y); c.lineTo(x + w * (0.4 + r() * 0.2), y - 14 - r() * 16); c.lineTo(x + w + 1.5, y); c.fill(); c.fillRect(x + w * 0.7, y - 16, 3, 14);
+              for (let i = 0; i < 6; i++) if (r() < 0.5) { c.globalAlpha = 0.75; c.fillStyle = r() < 0.7 ? '#ffc878' : '#ffe9bc'; GFX.rr(c, x + 3 + r() * (w - 9), y + 5 + r() * (h - 24), 2.4, 3.8, 1); c.fill(); c.globalAlpha = 1; } x += w - 1;
+            }
+            c.save(); c.translate(336, 244); c.rotate(0.05); c.fillStyle = '#0f2238'; c.fillRect(-15, -142, 30, 142); c.beginPath(); c.moveTo(-19, -142); c.lineTo(0, -188); c.lineTo(19, -142); c.fill(); c.fillRect(-19, -146, 38, 5);
+            light(c, 0, -122, 30, '#ffd890', 0.45); c.fillStyle = '#ffeec4'; c.beginPath(); c.arc(0, -122, 9.5, 0, TAU); c.fill(); c.strokeStyle = '#0f2238'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(0, -122); c.lineTo(0, -129); c.moveTo(0, -122); c.lineTo(4.6, -119.6); c.stroke(); c.restore();
+            haze(c, 140, 250, '#5a9a98', 0, 0.4);
+          } },
+        { p: 0.62,
+          paint(c, S, r) {
+            /* the near houses: crooked gables, shutters, shop signs */
+            const cols = [['#3a5a68', '#1f3644'], ['#7a4a44', '#42262a'], ['#54506e', '#2a2840'], ['#4a6a58', '#26392f'], ['#8a6242', '#4a3224']]; let k = 0;
+            for (const [x, w, h] of [[-14, 62, 142], [46, 50, 112], [94, 58, 132], [330, 54, 126], [382, 48, 108], [428, 66, 146]]) {
+              const [a, b] = cols[k++ % cols.length], y = 240 - h, lean = (r() - 0.5) * 6, g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, a); g.addColorStop(1, b);
+              c.fillStyle = g; c.beginPath(); c.moveTo(x, 242); c.lineTo(x + lean, y); c.lineTo(x + w * 0.24 + lean, y - 8); c.lineTo(x + w * 0.3 + lean, y - 20); c.quadraticCurveTo(x + w * 0.5 + lean, y - 34, x + w * 0.7 + lean, y - 20); c.lineTo(x + w * 0.76 + lean, y - 8); c.lineTo(x + w + lean, y); c.lineTo(x + w, 242); c.fill();
+              c.strokeStyle = 'rgba(240,220,190,0.4)'; c.lineWidth = 0.9; c.beginPath(); c.moveTo(x + lean, y); c.lineTo(x + w + lean, y); c.stroke();
+              for (let ry = y + 10; ry < 200; ry += 26) for (let i = 0; i < 3; i++) {
+                const wx = x + lean * (1 - (ry - y) / h) + w * (0.12 + i * 0.29), ww = w * 0.17, lit = r() < 0.6;
+                c.fillStyle = 'rgba(8,10,20,0.6)'; GFX.rr(c, wx - 1, ry - 1, ww + 2, 17, 2.5); c.fill(); c.fillStyle = lit ? '#ffcf82' : '#16283a'; GFX.rr(c, wx, ry, ww, 15, 2); c.fill();
+                if (lit) light(c, wx + ww / 2, ry + 7, 14, '#ffb45a', 0.3); c.fillStyle = 'rgba(20,20,34,0.8)'; c.fillRect(wx + ww / 2 - 0.35, ry, 0.7, 15); c.fillRect(wx, ry + 6.6, ww, 0.7);
+              }
+              c.fillStyle = '#141828'; GFX.rr(c, x + w * 0.36, 210, w * 0.28, 32, 4); c.fill(); c.fillStyle = b; c.fillRect(x + 2, 204, w - 4, 3);
+            }
+            /* the canal bridge between the two rows */
+            c.fillStyle = '#2c4250'; c.beginPath(); c.moveTo(146, 242); c.lineTo(146, 216); c.quadraticCurveTo(240, 180, 334, 216); c.lineTo(334, 242); c.quadraticCurveTo(240, 192, 146, 242); c.fill();
+            c.strokeStyle = '#16242e'; c.lineWidth = 1; c.beginPath(); for (let i = 0; i <= 12; i++) { const u = i / 12, bx = 146 + 188 * u, by = 216 - 36 * 2 * u * (1 - u); c.moveTo(bx, by); c.lineTo(bx, by - 11); } c.moveTo(146, 205); c.quadraticCurveTo(240, 169, 334, 205); c.stroke();
+            haze(c, 176, 250, '#6aa8a0', 0, 0.3);
+          },
+          anim(c, S, t) { for (let i = 0; i < 4; i++) { const x = ((i * 151 + t * (5 + i)) % (W + 220)) - 110; c.globalAlpha = 0.09; c.fillStyle = '#cfeee8'; c.beginPath(); c.ellipse(x, 224 - i * 5, 90, 7, 0, 0, TAU); c.fill(); } c.globalAlpha = 1; } },
+      ],
+      front(c, S) {
+        const y = S.floor, top = groundBase(c, S, '#8aa0b0', '#3a4a5c', '#141c2a', '#1a2434');
+        c.save(); c.beginPath(); c.rect(-4, y, W + 8, H - y); c.clip(); c.strokeStyle = 'rgba(10,14,24,0.55)'; c.lineWidth = 0.5;
+        for (let row = 0, ry = y + 3; ry < H + 4; row++) { const rh = 3.6 + row * 1.5, cw = 11 + row * 3; for (let x = -10 - (row % 2) * cw / 2; x < W + 10; x += cw) { c.beginPath(); c.ellipse(x + cw / 2, ry + rh / 2, cw * 0.47, rh * 0.46, 0, 0, TAU); c.fillStyle = (Math.floor(x * 7 + row * 13) % 3) ? 'rgba(120,150,170,0.09)' : 'rgba(160,190,200,0.16)'; c.fill(); c.stroke(); } ry += rh; }
+        for (const lx of [22, 160, 320, 458]) { const g = c.createLinearGradient(0, y, 0, H); g.addColorStop(0, 'rgba(255,186,96,0.34)'); g.addColorStop(1, 'rgba(255,150,60,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(lx, y + 12, 15, 24, 0, 0, TAU); c.fill(); }
+        c.restore(); top();
+        for (const lx of [22, 160, 320, 458]) { c.fillStyle = '#0e1220'; c.fillRect(lx - 1.1, y - 62, 2.2, 62); c.fillRect(lx - 3, y - 4, 6, 4); c.fillRect(lx - 6, y - 56, 12, 1.2); c.beginPath(); c.moveTo(lx - 3, y - 62); c.lineTo(lx - 5, y - 74); c.lineTo(lx, y - 80); c.lineTo(lx + 5, y - 74); c.lineTo(lx + 3, y - 62); c.fill(); c.fillStyle = '#ffd890'; c.beginPath(); c.moveTo(lx - 2.2, y - 63); c.lineTo(lx - 3.8, y - 73); c.lineTo(lx + 3.8, y - 73); c.lineTo(lx + 2.2, y - 63); c.fill(); }
+        for (const p of S.plats) PLAT.iron(c, p);
+      },
+      frontGlow(g, S, t) { for (const lx of [22, 160, 320, 458]) { const f = 0.9 + Math.sin(t * 9 + lx) * 0.05; GFX.hot(g, lx, S.floor - 68, 9 * f, '#ffc46a', 0.95); GFX.dot(g, lx, S.floor - 66, 52, '#ff9a3a', 0.24 * f); } for (const p of S.plats) PLATGLOW.iron(g, p, t); } },
   ];
 
   /* ---------------- caching and drawing ---------------- */

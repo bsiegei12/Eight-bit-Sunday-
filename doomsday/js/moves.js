@@ -187,14 +187,20 @@ MOVES.storm = {
       a.k++;
       const es = enemiesOf(bt, f), S = bt.stage;
       const tx = es.length && Math.random() < 0.7 ? U.pick(es).x + U.rnd(-10, 10) : U.rnd(S.left + 20, S.right - 20);
-      if (m.style === 'rings') {
+      if (m.dark) bt.dark = Math.max(bt.dark || 0, 0.7);
+      if (m.sky) {
+        /* a rain of the character's own projectiles */
+        const dr = U.rnd(-0.35, 0.35), sp = m.spd || 340;
+        bt.ents.push(new Proj({ x: tx - dr * 120, y: -10, vx: Math.sin(dr) * sp, vy: Math.cos(dr) * sp, owner: f, team: f.team, pk: m.sky, dmg: m.dmg, kb: m.kb, st: 18, life: 2.2, w: 9, h: 9, homing: m.homing, status: m.status, unblock: true }));
+        if (a.k % 3 === 1) SND.sfx('whiff');
+      } else if (m.style === 'rings') {
         const ang = U.rnd(0, Math.PI * 2);
         bt.ents.push(new Proj({ x: f.x + Math.cos(ang) * 16, y: f.cy + Math.sin(ang) * 16, vx: Math.cos(ang) * 200, vy: Math.sin(ang) * 200, owner: f, team: f.team, pk: 'ring', dmg: m.dmg, kb: m.kb, st: 16, life: 1.8, homing: 6, unblock: true }));
         SND.sfx('magic');
       } else if (m.style === 'necro' || m.style === 'debris') {
         bt.ents.push(new Proj({ x: tx, y: -12, vx: U.rnd(-30, 30), vy: m.style === 'necro' ? 380 : 300, owner: f, team: f.team, pk: m.style, dmg: m.dmg, kb: m.kb, st: 18, life: 2, w: m.style === 'debris' ? 14 : 8, h: 12, grav: m.style === 'debris' ? 300 : 0, unblock: true, heavy: m.style === 'debris', variant: U.rint(0, 1) }));
         if (a.k % 3 === 1) SND.sfx('whiff');
-      } else bt.ents.push(new Strike({ x: tx, w: 16, delay: 0.25, style: m.style, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: 22, unblock: true }));
+      } else bt.ents.push(new Strike({ x: tx, w: m.style === 'quills' || m.style === 'roots' ? 22 : 16, delay: 0.25, style: m.style, owner: f, team: f.team, dmg: m.dmg, kb: m.kb, st: 22, unblock: true }));
     }
     if (a.t >= a.dur) return false;
   },
@@ -385,13 +391,15 @@ MOVES.heal = {
   start: () => ({ anim: 'power', wind: 16 }),
   update(f, a, bt) {
     const m = a.m; a.t++;
-    if (a.t === 1) bt.fx.rune(f.x, f.y, 26, '#3aff7a', 0.9, true);
+    if (a.t === 1) { bt.fx.rune(f.x, f.y, 26, '#3aff7a', 0.9, true); if (m.ring) f.armorT = 0.4; }
     if (a.t < a.wind && a.t % 2) bt.fx.converge(f.hand().x, f.hand().y, '#3aff7a');
     if (a.t === a.wind) {
       SND.sfx('heal');
+      // a bell loud enough to shove back anyone standing too close
+      if (m.ring) bt.ents.push(new Area({ cx: f.x, cy: f.cy, r: m.ring, owner: f, team: f.team, dmg: m.dmg, kb: [320, -180], st: 22, color: '#8fe8e0' }));
       for (const e of bt.fighters) if (e.team === f.team && e.alive && Math.hypot(e.x - f.x, e.cy - f.cy) < m.r) {
         const amt = Math.min(m.amt, e.maxHp - e.hp); if (amt <= 0 && e !== f) continue;
-        e.hp += Math.max(0, amt); bt.fx.num(e.x, e.y - e.h - 4, '+' + Math.round(Math.max(0, amt)), '#5dff9a');
+        e.hp += Math.max(0, amt); if (amt >= 1) bt.fx.num(e.x, e.y - e.h - 4, '+' + Math.round(Math.max(0, amt)), '#5dff9a');
         for (let i = 0; i < 8; i++) bt.fx.add({ k: 'ember', x: e.x + U.rnd(-7, 7), y: e.y - U.rnd(0, e.h), vy: U.rnd(-50, -20), life: U.rnd(0.4, 0.8), color: U.pick(['#3aff7a', '#b8ff5a']), size: U.rnd(1, 2) });
         if (e !== f) bt.fx.line(f.hand().x, f.hand().y, e.x, e.cy, '#3aff7a', 14);
       }

@@ -36,7 +36,7 @@ class FXSys {
     this.add({ k: 'ring', x, y, r: r * 1.2, life: 0.35, color, w: 3 });
     this.add({ k: 'ring', x, y, r: r * 0.7, life: 0.25, color: '#ffffff', w: 2 });
     for (let i = 0; i < 14; i++) { const a = U.rnd(0, TAU), s = U.rnd(80, 260); this.add({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: U.rnd(0.2, 0.45), color: i % 2 ? color : '#ffe9a0', size: 1.5, drag: 0.9 }); }
-    this.smoke(x, y, 6, '#2c2630');
+    for (let i = 0; i < 6; i++) { const q = i / 6 * TAU + 0.4; this.smoke(x + Math.cos(q) * r * 0.7, y + Math.sin(q) * r * 0.5, 1, '#2c2630'); }
   }
   ring(x, y, r, color, life = 0.32, w = 1.6) { this.add({ k: 'ring', x, y, r, life, color, w }); }
   shock(x, y, r, color = '#ffffff') { this.add({ k: 'shock', x, y, r, life: 0.4, color }); }
@@ -119,8 +119,8 @@ class FXSys {
           g.globalAlpha = t; g.strokeStyle = q.color; g.lineWidth = 1.8 * q.size; g.lineCap = 'round';
           g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x - q.vx * 0.03, q.y - q.vy * 0.03); g.stroke(); g.globalAlpha = 1; break;
         }
-        case 'flare': GFX.dot(g, q.x, q.y, q.size * (1.2 - t * 0.4), q.color, t * t * 0.72); break;
-        case 'star': GFX.hot(g, q.x, q.y, q.size * 1.4, q.color, t); break;
+        case 'flare': GFX.dot(g, q.x, q.y, q.size * (1.2 - t * 0.4), q.color, t * t * (q.size > 28 ? 0.46 : 0.62)); break;
+        case 'star': GFX.hot(g, q.x, q.y, q.size * 0.95, q.color, t * 0.85); break;
         case 'ring': GFX.ring(g, q.x, q.y, q.r * (1.5 - t), q.w * 1.6 * t + 0.5, q.color, t); break;
         case 'shock': { g.globalAlpha = t; g.strokeStyle = q.color; g.lineWidth = 3 * t + 0.5; g.beginPath(); g.ellipse(q.x, q.y, q.r * (1.6 - t), q.r * (1.6 - t) * 0.22, 0, 0, TAU); g.stroke(); g.globalAlpha = 1; break; }
         case 'line': GFX.strokePts(g, [[q.x, q.y], [q.x1, q.y1]], 2, q.color, t); break;
@@ -165,6 +165,8 @@ const TRAIL = {
 
 /* how each attack entity looks */
 const FXDRAW = {
+  /* projectiles and strikes drawn by other files (cast.js) */
+  PK: {}, ST: {},
   /* a magic circle; flat ones lie on the ground */
   /* the crescent of a melee swing: a tapered band that sweeps in, then thins away */
   slash(c, q, t, glow) {
@@ -215,6 +217,7 @@ const FXDRAW = {
     const x = p.x, y = p.y, d = U.sign(p.vx) || p.dir || 1, ang = Math.atan2(p.vy, p.vx);
     const ink = (w = 0.5) => { c.lineWidth = w; c.strokeStyle = '#0a0710'; c.stroke(); };
     const core = (r, col = '#ffffff') => { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = col; c.fill(); };
+    if (FXDRAW.PK[p.pk]) { FXDRAW.PK[p.pk].draw(c, p, x, y, ang, ink, core); return; }
     switch (p.pk) {
       case 'shield': {
         for (let i = 3; i >= 1; i--) { c.globalAlpha = 0.12 * (4 - i); FXDRAW.shieldDisc(c, x - p.vx * 0.012 * i, y - p.vy * 0.012 * i, 5.2, Math.abs(Math.cos(p.spin)) * 0.55 + 0.45); }
@@ -281,6 +284,7 @@ const FXDRAW = {
   projGlow(g, p) {
     const x = p.x, y = p.y, ang = Math.atan2(p.vy, p.vx), sx = Math.cos(ang), sy = Math.sin(ang), fl = 0.85 + Math.sin(p.t * 40) * 0.15;
     const streak = (len, w, col, a = 1) => GFX.strokePts(g, [[x - sx * len, y - sy * len], [x, y]], w, col, a);
+    if (FXDRAW.PK[p.pk]) { FXDRAW.PK[p.pk].glow(g, p, x, y, sx, sy, fl, streak); return; }
     switch (p.pk) {
       case 'shield': GFX.dot(g, x, y, 9, '#a8c0ff', 0.35); break;
       case 'hammer': { GFX.dot(g, x, y, 9, '#7fd0ff', 0.45); if (Math.floor(p.t * 30) % 3 === 0) GFX.bolt(g, null, x, y, x + U.rnd(-9, 9), y + U.rnd(-9, 9), '#9fdcff', { seed: U.rint(1, 999), w: 0.5, branches: 0, depth: 3 }); break; }
@@ -317,7 +321,7 @@ const FXDRAW = {
   area(c, a) {
     const t = a.t / (a.dur + 14);
     if (a.r) {
-      if (a.t <= 3) GFX.starburst(c, a.cx, a.cy, a.r * 0.2, a.r * 0.75, 10, a.t, '#ffffff', 0.85);
+      if (a.t <= 3) GFX.starburst(c, a.cx, a.cy, a.r * 0.1, a.r * 0.85, 12, a.t, '#ffffff', 0.6);
       c.globalAlpha = Math.max(0, 0.9 - t * 1.2); c.strokeStyle = '#ffffff'; c.lineWidth = 1.2 * (1 - t);
       c.beginPath(); c.arc(a.cx, a.cy, a.r * Math.min(1.12, 0.35 + t * 2.4), 0, TAU); c.stroke(); c.globalAlpha = 1;
     } else if (a.style === 'clap') {
@@ -333,8 +337,8 @@ const FXDRAW = {
     const t = a.t / (a.dur + 14), col = a.color || '#ffffff';
     if (a.r) {
       const k = Math.min(1, 0.35 + t * 2.4), fade = Math.max(0, 1 - t);
-      GFX.dot(g, a.cx, a.cy, a.r * 1.5 * k, col, fade * 0.8);
-      GFX.hot(g, a.cx, a.cy, a.r * 0.8 * (1 - t), col, fade);
+      GFX.dot(g, a.cx, a.cy, a.r * 1.5 * k, col, fade * 0.42);
+      GFX.hot(g, a.cx, a.cy, a.r * 0.42 * (1 - t), col, fade * 0.8);
       GFX.ring(g, a.cx, a.cy, a.r * Math.min(1.12, k), 4 * fade + 0.5, col, fade);
       GFX.ring(g, a.cx, a.cy, a.r * Math.min(1.12, k) * 0.7, 2 * fade, '#ffffff', fade * 0.7);
     } else if (a.style === 'clap') {
@@ -362,6 +366,7 @@ const FXDRAW = {
   },
   strike(c, s, bt) {
     const fl = bt.stage.floor, warn = s.t < s.hitAt, k = (s.t - s.hitAt) / (s.dur || 16);
+    if (FXDRAW.ST[s.style]) { FXDRAW.ST[s.style].draw(c, s, fl, warn, k); return; }
     if (s.style === 'fist') {
       const y = warn ? -40 + (s.t / s.hitAt) * (fl - 30) : fl - 24;
       if (!warn && k > 1) return;
@@ -392,6 +397,7 @@ const FXDRAW = {
   },
   strikeGlow(g, s, bt) {
     const fl = bt.stage.floor, warn = s.t < s.hitAt, col = FXDRAW.STRIKE_COL[s.style] || '#ffffff', k = (s.t - s.hitAt) / (s.dur || 16);
+    if (FXDRAW.ST[s.style]) { FXDRAW.ST[s.style].glow(g, s, fl, warn, k); return; }
     if (warn) {
       const u = s.t / s.hitAt;
       if (s.style === 'lightning' || s.style === 'doom' || s.style === 'odin') { GFX.dot(g, s.x, fl, s.w * (0.8 + u), col, 0.25 + u * 0.4); GFX.dot(g, s.x, -6, 40, col, 0.25 * u + (Math.random() < 0.15 ? 0.3 : 0)); }
@@ -421,22 +427,38 @@ const FXDRAW = {
     } else if (s.style === 'spikes') GFX.dot(g, s.x, fl - 6, s.w * 1.2, col, fade * 0.6);
     else if (s.style === 'fist') GFX.dot(g, s.x, fl - 6, s.w * 1.4, '#ffffff', fade * 0.4);
   },
+  /* how pale a colour is, 0 to 1: pale beams need a deeper sheath and less glow or they wash out on bright stages */
+  pale(col) { const [r, g, b] = U.rgb(col); return U.clamp((Math.min(r, g, b) / 255 - 0.2) * 1.5 + (g > 200 ? 0.35 : 0), 0, 1); },
+  /* a beam has a dark coloured sheath, ribbons of energy running down it and a thin white core, so it keeps its
+     colour and shape however close the camera is */
   beam(c, b) {
     if (b.x0 === undefined) return;
-    const th = b.m.h * b.f.scale, w = Math.abs(b.x1 - b.x0), x = Math.min(b.x0, b.x1), wob = Math.sin(b.t * 0.9) * 0.6;
-    c.globalAlpha = 0.95; c.fillStyle = '#ffffff';
-    c.beginPath(); c.moveTo(b.x0, b.y - th * 0.2 - wob); c.lineTo(b.x1, b.y - th * 0.12); c.lineTo(b.x1, b.y + th * 0.12); c.lineTo(b.x0, b.y + th * 0.2 + wob); c.closePath(); c.fill();
+    const th = b.m.h * b.f.scale, col = b.m.color, dir = b.x1 >= b.x0 ? 1 : -1, w = Math.abs(b.x1 - b.x0), t = b.t, pl = FXDRAW.pale(col), n = Math.max(6, Math.ceil(w / 14));
+    const band = (h, amp, k, sp, fill, a) => {
+      c.globalAlpha = a; c.fillStyle = fill; c.beginPath();
+      const at = (i, s) => { const u = i / n, px = b.x0 + dir * w * u, open = Math.min(1, 0.35 + u * 9); return [px, b.y + s * h * open + Math.sin(u * w * k - t * sp + s) * amp * open]; };
+      for (let i = 0; i <= n; i++) c.lineTo(...at(i, -1)); for (let i = n; i >= 0; i--) c.lineTo(...at(i, 1));
+      c.closePath(); c.fill();
+    };
+    band(th * 0.6, th * 0.06, 0.07, 0.5, U.shade(col, -0.55 - pl * 0.15), 0.85);
+    band(th * 0.44, th * 0.07, 0.1, 0.8, U.shade(col, -0.18 - pl * 0.3), 0.95);
+    c.lineCap = 'round';
+    for (let r = 0; r < 3; r++) {
+      c.globalAlpha = 0.85; c.strokeStyle = r === 1 ? '#ffffff' : U.shade(col, 0.55); c.lineWidth = th * (r === 1 ? 0.05 : 0.08); c.beginPath();
+      for (let i = 0; i <= n * 2; i++) { const u = i / (n * 2), a = u * w * 0.075 - t * 0.75 + r * TAU / 3; c.lineTo(b.x0 + dir * w * u, b.y + Math.sin(a) * th * 0.36 * Math.min(1, u * 7)); }
+      c.stroke();
+    }
+    band(th * 0.13, th * 0.03, 0.2, 1.4, '#ffffff', 1);
     c.globalAlpha = 1;
-    void x; void w;
   },
   beamGlow(g, b) {
     if (b.x0 === undefined) return;
     const th = b.m.h * b.f.scale, col = b.m.color, wob = 1 + Math.sin(b.t * 0.9) * 0.12, x = Math.min(b.x0, b.x1), w = Math.abs(b.x1 - b.x0);
-    const gr = g.createLinearGradient(0, b.y - th * 1.4, 0, b.y + th * 1.4);
-    gr.addColorStop(0, U.rgba(col, 0)); gr.addColorStop(0.25, U.rgba(col, 0.45)); gr.addColorStop(0.42, U.rgba(col, 1)); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(0.58, U.rgba(col, 1)); gr.addColorStop(0.75, U.rgba(col, 0.45)); gr.addColorStop(1, U.rgba(col, 0));
-    g.save(); g.translate(0, b.y); g.scale(1, wob); g.translate(0, -b.y); g.fillStyle = gr; g.fillRect(x, b.y - th * 1.4, w, th * 2.8); g.restore();
-    for (let i = 0; i < 4; i++) { const px = b.x0 + (b.x1 - b.x0) * ((b.t * 0.045 + i / 4) % 1); GFX.dot(g, px, b.y, th * 1.2, '#ffffff', 0.25); }
-    GFX.hot(g, b.x0, b.y, th * 1.5 * wob, col); GFX.dot(g, b.x0, b.y, th * 3, col, 0.5);
-    GFX.hot(g, b.x1, b.y, th * 1.1, col, 0.8);
+    const k = 1 - FXDRAW.pale(col) * 0.5, gr = g.createLinearGradient(0, b.y - th * 1.5, 0, b.y + th * 1.5);
+    for (const [o, a] of [[0, 0], [0.26, 0.16], [0.4, 0.4], [0.5, 0.5], [0.6, 0.4], [0.74, 0.16], [1, 0]]) gr.addColorStop(o, U.rgba(col, a * k));
+    g.save(); g.translate(0, b.y); g.scale(1, wob); g.translate(0, -b.y); g.fillStyle = gr; g.fillRect(x, b.y - th * 1.5, w, th * 3); g.restore();
+    for (let i = 0; i < 5; i++) { const px = b.x0 + (b.x1 - b.x0) * ((b.t * 0.045 + i / 5) % 1); GFX.dot(g, px, b.y, th * 0.7, U.shade(col, 0.5), 0.3); }
+    GFX.hot(g, b.x0, b.y, th * 0.95 * wob, col, 0.85); GFX.dot(g, b.x0, b.y, th * 2.6, col, 0.32);
+    GFX.hot(g, b.x1, b.y, th * 0.75, col, 0.7);
   },
 };

@@ -8,6 +8,7 @@ const TIPS = {
   hero: 'CLEAR THE WAVES, THEN BEAT THE BOSS. YOUR TWO ALLIES FOLLOW YOUR LEAD.',
   incursion: 'HOLD DOWN AT THE BOMB TO DISABLE A LOCK. VILLAINS ON THE BOMB SPEED UP THE TIMER. TAKING A HIT COSTS PROGRESS.',
   doom: 'DEFEAT EVERY HERO. EACH ONE BRINGS DOOM CLOSER TO GODHOOD. YOUR WITCHES HEAL YOU AND FALLEN DOOMBOTS ARE REPLACED.',
+  court: 'KEEP THE COURT AWAY FROM THE LAMP. WHILE IT BURNS IT HEALS YOU; WHEN IT GOES OUT THEY HIT HARDER. HOLD DOWN AT THE LAMP TO RELIGHT IT.',
   sandbox: 'SANDBOX TOOLS: SPAWN ANYONE ON EITHER SIDE, CHANGE GRAVITY, SPEED, STAGE AND MORE.',
 };
 
@@ -37,7 +38,7 @@ class BattleScene {
     if (this.paused || this.leaving || (this.sandbox && this.mode.open)) return;
     this.paused = true; this.pm.i = 0; SND.sfx('back'); document.body.classList.add('paused');
   }
-  resume() { this.paused = false; document.body.classList.remove('paused'); }
+  resume() { this.paused = false; if (!this.mode.choice) document.body.classList.remove('paused'); }
   tools() { this.mode.open = true; document.body.classList.add('paused'); SND.sfx('select'); }
   update() {
     if (this.sub) { this.sub.update(); return; }
@@ -61,6 +62,7 @@ class BattleScene {
       this.bt.frame(); if (this.mode.result) this.mode.endIn -= DT; return;
     }
     if (INP.pausePressed()) { this.pause(); return; }
+    if (this.mode.choice) { this.mode.choose(INP.menu()); return; }
     if (this.sandbox && INP.keyPressed('Tab')) { this.tools(); return; }
     if (INP.ptr.click && hit({ x: W - 22, y: H - 20, w: 22, h: 20 }) && !INP.touchMode) { this.pause(); return; }
     this.bt.frame();
@@ -155,9 +157,11 @@ class EndingScene {
   enter() { SND.play(this.kind === 'doom' ? 'boss' : 'victory'); }
   update() {
     this.t += DT; const ev = INP.menu();
-    if (this.t > 2.5 && (ev.ok || ev.back || INP.ptr.click)) { SND.sfx('select'); Flow.menu(this.kind === 'doom' ? 3 : 0); }
+    if (this.t > 2.5 && (ev.ok || ev.back || INP.ptr.click)) { SND.sfx('select'); Flow.menu(this.kind === 'doom' ? 3 : this.kind === 'court' ? 5 : 0); }
   }
   lines() {
+    if (this.kind === 'court') return [['THE SUN CAME UP', '#ffd890', 3], ['THE COURT FOLDED ITSELF AWAY WITH THE LAST OF THE DARK.', '#ffffff', 1], ['SOMEBODY OPENED A BAKERY WINDOW. THE TRAM RANG ITS BELL.', '#ffffff', 1],
+      ['THE LAMP WAS STILL BURNING, SO THEY LET IT.', '#8fe8e0', 1], ['NOW TRY ENDLESS.', '#ffd890', 1]];
     return this.kind === 'doom'
       ? [['ALL HAIL', '#ffe27a', 2], ['GOD EMPEROR DOOM', '#ffe27a', 3], ['THE HEROES HAVE FALLEN. THE BROKEN WORLDS ARE STITCHED', '#ffffff', 1],
         ['INTO ONE: BATTLEWORLD. AND DOOM ALONE RULES IT.', '#ffffff', 1], ['UNLOCKED: PLAY AS GOD EMPEROR DOOM IN 1 VS 1 AND SANDBOX!', '#3aff7a', 1]]
@@ -178,6 +182,12 @@ class EndingScene {
       });
       shadowAt(ctx, 240, fy, 30, 0.7);
       figure(ctx, CHAR.ged, 'victory', t * 1.4, 240, fy, 2.7, 1, { t });
+      lightOff(ctx);
+    } else if (this.kind === 'court') {
+      const fy = menuBack(ctx, 'quarter', 0.18), g = lightOn();
+      GFX.dot(g, 240, fy, 300, '#ff9a4a', 0.2 + Math.min(0.25, t * 0.04));
+      LAMPLIGHTERS.filter(h => h !== this.hero).forEach((id, i) => { const x = [70, 146, 334, 410][i], d = CHAR[id]; shadowAt(ctx, x, fy, 16, 0.5); figure(ctx, d, 'victory', t * 1.6 + i * 0.6, x, fy, d.build === 'big' ? 1.9 : 2.3, x < 240 ? 1 : -1, { t }); });
+      if (this.hero) { const d = CHAR[this.hero]; shadowAt(ctx, 240, fy, 26, 0.7); figure(ctx, d, 'victory', t * 1.8, 240, fy, d.build === 'big' ? 2.6 : 3.2, 1, { t }); }
       lightOff(ctx);
     } else {
       const fy = menuBack(ctx, 'nyc', 0.28);
@@ -203,7 +213,7 @@ class EndingScene {
 
 /* ---------------- how the screens connect ---------------- */
 const Flow = {
-  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, even: false, timer: 99, hpPct: 100, power: 0, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier' },
+  c: { diff: 'normal', level: 'normal', rounds: 3, p2human: false, even: false, timer: 99, hpPct: 100, power: 0, hero: 'cap', chapter: 0, doomStage: 0, p1: 'cap', p2: 'doom', stage: 'nyc', sbHero: 'ironman', sbStage: 'carrier', lamp: 'nightline', endless: false },
   cyc(list, v, d) { const i = Math.max(0, list.indexOf(v)); return list[(i + d + list.length) % list.length]; },
   menu(i = 0) { Game.go(new MainMenu(i)); },
   demo() {
@@ -212,8 +222,8 @@ const Flow = {
   },
   open(id) {
     const go = {
-      hero: () => this.heroSetup(), versus: () => this.versusSetup(), incursion: () => this.incSetup(), doom: () => this.doomSetup(), sandbox: () => this.sbPick(),
-      controls: () => Game.go(new ControlsScene(() => this.menu(5))), settings: () => Game.go(new SettingsScene(() => this.menu(6))),
+      hero: () => this.heroSetup(), versus: () => this.versusSetup(), incursion: () => this.incSetup(), doom: () => this.doomSetup(), sandbox: () => this.sbPick(), court: () => this.courtSetup(),
+      controls: () => Game.go(new ControlsScene(() => this.menu(6))), settings: () => Game.go(new SettingsScene(() => this.menu(7))),
     };
     go[id]();
   },
@@ -278,6 +288,21 @@ const Flow = {
   },
   incGo() { const hero = this.c.hero, diff = this.c.diff; Game.go(new BattleScene(() => ({ stage: 'incursion', mode: new IncursionMode({ hero, diff }) }), { kind: 'incursion', menu: 2 })); },
 
+  /* the hollow court */
+  courtSetup() {
+    const c = this.c, best = Store.get('courtBest', 0), s = new SetupScene('THE HOLLOW COURT', [
+      { label: () => 'LENGTH: ' + (c.endless ? 'ENDLESS' : 'SEVEN NIGHTS'), lr: () => { c.endless = !c.endless; } },
+      this.diffItem(),
+      { label: 'CHOOSE YOUR LAMPLIGHTER', ok: () => this.courtPick() },
+    ], () => this.menu(5), () => 'AN ORIGINAL STORY. ONE LAMP IS STILL BURNING IN THE QUARTER, AND THE HOLLOW COURT WANTS IT OUT. HOLD IT THROUGH THE NIGHT, THEN PICK ONE OF THREE GIFTS EACH MORNING.' + (best ? '   BEST: ' + best + (best === 1 ? ' NIGHT' : ' NIGHTS') : ''));
+    s.bg = 'quarter'; Game.go(s);
+  },
+  courtPick() {
+    Game.go(new CharSelect({ pool: LAMPLIGHTERS, title: 'WHO KEEPS THE LAMP?', start: this.c.lamp, bg: 'quarter', onBack: () => this.courtSetup(),
+      onDone: ([id]) => { this.c.lamp = id; Game.go(new StoryScene([['magink', 'ONE LAMP REMAINS LIT IN THIS QUARTER. THAT IS A VIOLATION.'], ['noctille', 'LET THEM KEEP IT A LITTLE WHILE. IT WILL MAKE THE DARK TASTE BETTER.'], ['@', 'THEN YOU HAD BETTER COME AND TAKE IT.']], 'quarter', () => this.courtGo(), id)); } }));
+  },
+  courtGo() { const hero = this.c.lamp, diff = this.c.diff, endless = this.c.endless; Game.go(new BattleScene(() => ({ stage: 'quarter', mode: new CourtMode({ hero, diff, endless }) }), { kind: 'court', menu: 5 })); },
+
   /* doom mode */
   doomSetup() {
     const c = this.c, prog = Store.get('doom', 0), max = Math.min(DOOM_STAGES.length - 1, prog);
@@ -315,6 +340,7 @@ const Flow = {
       return [{ label: last ? 'CONTINUE' : 'NEXT CHAPTER', ok: next }, retry('REPLAY CHAPTER'), menu];
     }
     if (I.kind === 'incursion') return [retry(res.win ? 'PLAY AGAIN' : 'TRY AGAIN'), { label: 'CHANGE HERO', ok: () => this.incPick() }, menu];
+    if (I.kind === 'court') return res.win ? [{ label: 'CONTINUE', ok: () => Game.go(new EndingScene('court', this.c.lamp)) }, retry('PLAY AGAIN'), menu] : [retry('TRY AGAIN'), { label: 'CHANGE LAMPLIGHTER', ok: () => this.courtPick() }, menu];
     if (I.kind === 'doom') {
       if (!res.win) return [retry('TRY AGAIN'), menu];
       if (I.k + 1 > Store.get('doom', 0)) Store.set('doom', Math.min(DOOM_STAGES.length, I.k + 1));

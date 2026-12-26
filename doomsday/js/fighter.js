@@ -59,6 +59,8 @@ class Fighter {
     this.w = this.bw; this.h = this.bh;
     this.kin = 0; this.senseCd = 1; this.fieldT = 1; this.fieldFx = 0; this.voidT = 0; this.ultInv = 0;
     this.rig = SPR.rig(); this.rigT = {};
+    this.sq = 1; this.sqv = 0;   // squash and stretch: under 1 is squat, over 1 is tall
+    this.bo = null;              // lantern gifts picked up between nights (court.js)
   }
   get alive() { return this.state !== 'ko' && !this.gone; }
   get cx() { return this.x; }
@@ -72,10 +74,12 @@ class Fighter {
     let m = this.atk;
     if (this.st.binary) m *= 1.5; if (this.st.giant) m *= 1.7; if (this.st.shrink) m *= 0.5; if (this.st.odin) m *= 1.2;
     if (this.def.passive === 'rage') m *= 1 + 0.55 * (1 - this.hp / this.maxHp);
+    if (this.bo) m *= 1 + this.bo.dmg;
+    if (this.gloom) m *= 1.3;
     return m;
   }
-  defMul() { let m = this.arm; if (this.st.giant) m *= 0.5; if (this.st.invis) m *= 0.5; if (this.st.binary) m *= 0.8; if (this.st.odin) m *= 0.85; return m; }
-  spdMul() { let m = 1; if (this.st.slow) m *= 0.55; if (this.st.binary) m *= 1.2; if (this.st.giant) m *= 0.88; return m; }
+  defMul() { let m = this.arm; if (this.st.giant) m *= 0.5; if (this.st.invis) m *= 0.5; if (this.st.binary) m *= 0.8; if (this.st.odin) m *= 0.85; if (this.bo) m *= 1 - this.bo.arm; return m; }
+  spdMul() { let m = 1; if (this.st.slow) m *= 0.55; if (this.st.binary) m *= 1.2; if (this.st.giant) m *= 0.88; if (this.bo) m *= 1 + this.bo.spd; return m; }
   armored() { return this.armorT > 0 || this.st.giant > 0 || this.st.binary > 0; }
   actionable() { return this.alive && this.state !== 'hurt' && !this.stunned() && !this.act; }
   drawDef() { return this.voidT > 0 && VOIDDEF[this.id] ? VOIDDEF[this.id] : this.def; }
@@ -102,7 +106,7 @@ class Fighter {
     if (this.voidT > 0) this.voidT -= DT;
     if (this.comboT > 0 && --this.comboT === 0) this.hits = 0;
     this.lastHit += DT;
-    for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= DT;
+    for (const k in this.cd) if (this.cd[k] > 0) this.cd[k] -= DT * (this.bo ? 1 + this.bo.cd : 1);
     if (this.alive) this.power = Math.min(100, this.power + DT * (this.human >= 0 ? 1.4 : 1.1));
     if (bt.opts.infPow && this.human >= 0) this.power = 100;
     if (bt.opts.infHP && this.human >= 0 && this.alive) this.hp = this.maxHp;
@@ -131,8 +135,8 @@ class Fighter {
     if (p.p.jump && (free || (this.act && this.act.cancelJump))) {
       if (this.act && this.act.cancelJump) this.act = null;
       if (this.onGround && p.h.down && this.plat) { this.dropT = 0.22; this.onGround = false; this.plat = null; this.y += 2; }
-      else if (this.onGround || this.coyote > 0) { this.vy = -this.def.jump * (this.st.giant ? 1.1 : 1); this.onGround = false; this.coyote = 0; SND.sfx('jump'); bt.fx.dust(this.x, this.y, 4); }
-      else if (this.air > 0) { this.air--; this.vy = -this.def.jump * 0.92; SND.sfx('jump'); bt.fx.ring(this.x, this.y - 2, 9, '#ffffff', 0.25, 1); }
+      else if (this.onGround || this.coyote > 0) { this.vy = -this.def.jump * (this.st.giant ? 1.1 : 1); this.onGround = false; this.coyote = 0; this.sq = 1.2; SND.sfx('jump'); bt.fx.dust(this.x, this.y, 4); }
+      else if (this.air > 0) { this.air--; this.vy = -this.def.jump * 0.92; this.sq = 1.15; SND.sfx('jump'); bt.fx.ring(this.x, this.y - 2, 9, '#ffffff', 0.25, 1); }
     }
     this.flying = false;
     if (!this.onGround && this.def.fly && p.h.jump && !p.p.jump && !this.act) {
@@ -159,7 +163,9 @@ class Fighter {
     const [pose, fr] = this.pose();
     SPR.target(pose, fr, this.rigT);
     const k = pose === 'ko' ? 0.16 : pose === 'hurt' ? 0.5 : this.act ? (this.act.kind === 'melee' ? 0.62 : 0.5) : pose === 'run' ? 0.45 : 0.3;
-    SPR.approach(this.rig, this.rigT, k);
+    SPR.approach(this.rig, this.rigT, k, pose === 'run' || pose === 'ko' ? 0 : this.act ? 0.24 : 0.34);
+    this.sqv = (this.sqv + (1 - this.sq) * 0.24) * 0.72; this.sq += this.sqv;
+    if (this.state === 'hurt' && this.fxOn && Math.hypot(this.vx, this.vy) > 230) this.fxOn.puff(this.x + U.rnd(-4, 4), this.cy + U.rnd(-7, 7), '#ffffff');
   }
 
   attackInput(bt) {
@@ -189,6 +195,7 @@ class Fighter {
   }
 
   physics(bt, g) {
+    this.fxOn = bt.fx;
     const S = bt.stage, gm = bt.opts.grav || 1;
     if (g !== -1) this.vy = Math.min(MAX_FALL * (gm < 1 ? 0.6 : 1), this.vy + GRAV * gm * DT);
     if (this.onGround && (!this.act || !this.act.keepVx) && this.state !== 'ko') {
@@ -220,7 +227,8 @@ class Fighter {
   land(bt, was) {
     if (!was && this.vy > 200) { bt.fx.dust(this.x, this.y, this.big ? 7 : 3); if (this.vy > 330) { SND.sfx('land'); if (this.big || this.state === 'hurt') bt.fx.shock(this.x, this.y, this.big ? 16 : 10, '#ffffff'); } }
     if (this.state === 'hurt' && this.vy > 260 && this.hitstun > 4) { this.vy = -this.vy * 0.3; this.y -= 1; return; }
-    this.vy = 0; this.onGround = true; this.air = this.def.airJumps; this.flyE = 1.2;
+    if (!was) this.sq = U.clamp(1 - this.vy / 1900, 0.72, 0.98);
+    this.vy = 0; this.onGround = true; this.air = this.def.airJumps + (this.bo ? this.bo.air : 0); this.flyE = 1.2;
   }
 
   /* ---------------- getting hit ---------------- */
@@ -258,6 +266,13 @@ class Fighter {
     if (this.def.passive === 'kinetic') this.kin = Math.min(40, this.kin + dmg * 0.5);
     if (src && src.dealt !== undefined) { src.dealt += dmg; src.power = Math.min(100, src.power + dmg * (src.human >= 0 ? 1.1 : 0.9)); }
     this.power = Math.min(100, this.power + dmg * 0.6);
+    if (src && src.bo && src.alive && src !== this) {
+      const b = src.bo;
+      if (b.leech) src.hp = Math.min(src.maxHp, src.hp + dmg * b.leech);
+      if (b.pow) src.power = Math.min(100, src.power + dmg * b.pow);
+      if (b.ember) this.st.burn = Math.max(this.st.burn, b.ember);
+    }
+    if (this.bo && this.bo.thorns && src && src.hurt && src !== this && src.alive && !hit.thorn && Math.abs(src.x - this.x) < 60) src.hurt(this, { dmg: dmg * this.bo.thorns, raw: true, kb: [60, -40], st: 8, thorn: true, unblock: true, noFreeze: true, dir: -dir }, bt);
     const hs = hit.hs ?? (hit.heavy ? 7 : 4);
     this.freeze = hs; if (src && src.freeze !== undefined && !hit.noFreeze) src.freeze = Math.max(src.freeze, hs);
     if (src && src.hits !== undefined) { src.hits = (this.state === 'hurt' || this.stunned()) && src.comboT > 0 ? src.hits + 1 : 1; src.comboT = 70; }
@@ -276,6 +291,7 @@ class Fighter {
       if (k === 'pull') { this.vx = U.sign(src.x - this.x) * 330; this.vy = -140; this.hitstun = 18; this.state = 'hurt'; }
       else this.st[k] = Math.max(this.st[k], hit.status[k]);
     }
+    if (hit.heavy || dmg >= 10) { this.sq = 0.84; bt.kick = Math.max(bt.kick, Math.min(0.09, 0.02 + dmg * 0.0035)); }
     const col = hit.heavy ? '#ffe066' : '#ffffff';
     bt.fx.hit(this.x - dir * 2, this.cy - 2, col, hit.heavy ? 10 : 6);
     bt.fx.num(this.x, this.y - this.h - 4, Math.max(1, Math.round(dmg)), hit.heavy ? '#ffd23a' : '#ffffff', dmg >= 14);
@@ -337,7 +353,11 @@ class Fighter {
     if (this.decoy) a *= 0.85;
     return a;
   }
-  place(c) { c.translate(this.x, this.y); c.scale(this.face * this.scale, this.scale); }
+  place(c) {
+    /* a fighter caught in hit-stop rattles in place; squash keeps the body's volume */
+    const j = this.freeze > 0 && this.state === 'hurt' ? (this.freeze % 2 ? 1 : -1) * Math.min(1.5, this.freeze * 0.22) : 0, w = 1 / Math.sqrt(this.sq);
+    c.translate(this.x + j, this.y); c.scale(this.face * this.scale * w, this.scale * this.sq);
+  }
   draw(c, bt) {
     if (this.gone) return;
     const a = this.alphaNow(bt); if (a <= 0.01) return;

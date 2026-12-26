@@ -9,7 +9,7 @@ const AI_LV = {
   legend: { react: 3, aggr: 0.95, block: 0.42, spc: 0.38, combo: 1, dodge: 0.5, ult: 0.7 },
   minion: { react: 24, aggr: 0.5, block: 0.02, spc: 0.08, combo: 0.3, dodge: 0.03, ult: 0 },
 };
-const GLOBAL_ULTS = new Set(['storm', 'freeze', 'nova', 'snap', 'quake', 'summon', 'buff', 'strike']);
+const GLOBAL_ULTS = new Set(['storm', 'freeze', 'nova', 'snap', 'quake', 'summon', 'buff', 'strike', 'tram']);
 
 class Brain {
   constructor(f, level) { this.f = f; this.level = level; this.L = AI_LV[level] || AI_LV.normal; this.wait = U.rint(0, 10); this.jh = 0; this.tg = null; this.goal = null; this.leader = null; }
@@ -43,6 +43,8 @@ class Brain {
       const hero = this.target(bt);
       if (!hero || Math.abs(hero.x - f.x) > 70 || Math.random() < 0.3) {
         const gx = this.goal.x + (f.x < this.goal.x ? -10 : 10);
+        // standing on a platform right above the goal: drop through it
+        if (f.plat && f.onGround && this.goal.y > f.y + 20 && Math.abs(gx - f.x) < 40) { p.h.down = true; this.press('jump'); return; }
         if (Math.abs(gx - f.x) > 8) { this.moveTo(gx); if (this.goal.y < f.y - 30 && f.onGround) { this.jh = 10; } if (f.plat && this.goal.y > f.y + 20) { p.h.down = true; this.press('jump'); } return; }
         if (hero && Math.abs(hero.x - f.x) < 40) this.fight(bt, hero); else this.wait = 8;
         return;
@@ -131,7 +133,7 @@ class Brain {
       case 'pullall': return adx < m.r * 0.9 && adx > 40;
       case 'burst': return adx < m.r * 0.8;
       case 'rush': return ady < 18 && adx > 14 && adx < (m.range || 120) * 0.8;
-      case 'heal': return bt.fighters.some(e => e.team === f.team && e.alive && !e.gone && e.hp < e.maxHp * 0.65 && Math.hypot(e.x - f.x, e.cy - f.cy) < m.r * 0.9);
+      case 'heal': return (m.ring && adx > 0 && adx < m.ring * 0.7 && ady < 40) || bt.fighters.some(e => e.team === f.team && e.alive && !e.gone && e.hp < e.maxHp * 0.65 && Math.hypot(e.x - f.x, e.cy - f.cy) < m.r * 0.9);
       case 'freeze': return true;
       default: return false;
     }

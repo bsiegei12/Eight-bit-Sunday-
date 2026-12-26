@@ -171,6 +171,7 @@ const MODES = [
   { id: 'incursion', label: 'INCURSION', desc: 'ONE HERO. A CABAL OF VILLAINS. A BOMB THAT ENDS TWO WORLDS. DEFUSE IT.' },
   { id: 'doom', label: 'DOOM MODE', desc: 'PLAY AS DOCTOR DOOM WITH HIS LATVERIAN WITCHES AND DOOMBOTS. CRUSH THE HEROES AND BECOME GOD EMPEROR DOOM.' },
   { id: 'sandbox', label: 'SANDBOX', desc: 'SPAWN ANYONE ON ANY SIDE, BEND GRAVITY AND TIME, TRY EVERY MOVE.' },
+  { id: 'court', label: 'THE HOLLOW COURT', desc: 'NEW: AN ORIGINAL CAST. KEEP ONE LAMP LIT FOR SEVEN NIGHTS, AND PICK A GIFT EVERY MORNING.' },
   { id: 'controls', label: 'CONTROLS', desc: 'KEYBOARD, GAMEPAD AND TOUCH CONTROLS.' },
   { id: 'settings', label: 'SETTINGS', desc: 'SOUND, GRAPHICS, CAMERA, SCREEN SHAKE, FLASHES, FULL SCREEN AND SAVE DATA.' },
 ];
@@ -182,7 +183,7 @@ class MainMenu {
   update() { this.t += DT; const ev = INP.menu(); if (ev.back) { SND.sfx('back'); Game.go(new TitleScene()); return; } this.m.update(ev); }
   draw(ctx) {
     const fy = menuBack(ctx, 'battleworld', 0.5), t = this.t;
-    const L = [['cap', 'doom'], ['spidey', 'thanos'], ['strange', 'kang'], ['doom', 'cap'], ['hulk', 'ultron'], ['widow', 'loki'], ['sentry', 'hela']][this.m.i];
+    const L = [['cap', 'doom'], ['spidey', 'thanos'], ['strange', 'kang'], ['doom', 'cap'], ['hulk', 'ultron'], ['nightline', 'noctille'], ['widow', 'loki'], ['sentry', 'hela']][this.m.i];
     lightOn();
     L.forEach((id, j) => {
       const d = CHAR[id], sc = d.build === 'big' ? 2.3 : 2.8, x = j ? 418 : 62;
@@ -191,10 +192,10 @@ class MainMenu {
     });
     lightOff(ctx);
     LOGO(ctx, 'AVENGERS', 240, 7, 1.9, 'silver'); LOGO(ctx, 'DOOMSDAY', 240, 23, 3, 'doom');
-    box(ctx, W / 2 - 95, 54, 190, 104, 'rgba(16,10,32,0.86)', '#6a5aa8', 7);
-    this.m.draw(ctx, W / 2, 62, { lh: 13.4 });
+    box(ctx, W / 2 - 95, 54, 190, 108, 'rgba(16,10,32,0.86)', '#6a5aa8', 7);
+    this.m.draw(ctx, W / 2, 61, { lh: 12.6 });
     const md = MODES[this.m.i];
-    FONT.wrap(md.desc, 260, 1, true).forEach((l, k) => txt(ctx, l, W / 2, 166 + k * 8, { c: '#e0d8f0', a: 'center', small: true }));
+    FONT.wrap(md.desc, 260, 1, true).forEach((l, k) => txt(ctx, l, W / 2, 168 + k * 8, { c: '#e0d8f0', a: 'center', small: true }));
     txt(ctx, INP.touchMode ? 'TAP A MODE TO PLAY' : '↑ ↓ CHOOSE   ENTER / J SELECT   ESC BACK', W / 2, 196, { c: '#a898c0', a: 'center', small: true });
     footer(ctx);
   }
@@ -222,24 +223,30 @@ const PASSIVES = {
 class CharSelect {
   constructor(o) {
     this.o = o; this.t = 0;
-    this.pool = o.pool.slice(); this.pool.push('?');
-    this.cols = Math.min(12, this.pool.length);
+    /* heroes, then the original cast, then villains and minions, so each group sits together */
+    const rank = id => { const c = CHAR[id]; return c.side === 'minion' ? 4 : c.orig ? (c.side === 'hero' ? 1 : 2) : c.side === 'hero' ? 0 : 3; };
+    this.pool = o.pool.slice().sort((a, b) => rank(a) - rank(b)); this.pool.push('?');
+    this.cols = Math.min(this.pool.length > 36 ? 15 : 12, this.pool.length);
     this.pk = o.two ? [{ i: 0, done: null }, { i: Math.min(this.pool.length - 2, 5), done: null }] : [{ i: Math.max(0, this.pool.indexOf(o.start || '')), done: null }];
-    if (o.cpu2) this.cpu = { i: Math.min(this.pool.length - 2, 18), done: null };
+    if (o.cpu2) this.cpu = { i: Math.max(0, this.pool.indexOf('doom')), done: null };
     this.stage = 0;
   }
   rows() { return Math.ceil(this.pool.length / this.cols); }
   cell(k) {
-    const cs = this.rows() > 3 ? 26 : 30, gx = W / 2 - this.cols * cs / 2, r = Math.floor(k / this.cols), c = k % this.cols;
+    const cs = this.cols > 12 ? 29 : this.rows() > 3 ? 26 : this.pool.length < 9 ? 38 : 30, gx = W / 2 - this.cols * cs / 2, r = Math.floor(k / this.cols), c = k % this.cols;
     const inRow = Math.min(this.cols, this.pool.length - r * this.cols), off = (this.cols - inRow) * cs / 2;
-    return { x: gx + off + c * cs + 1, y: 20 + r * cs, w: cs - 2, h: cs - 2 };
+    return { x: gx + off + c * cs + 1, y: 23 + r * cs, w: cs - 2, h: cs - 2 };
   }
   pickId(k) { const id = this.pool[k]; if (id !== '?') return id; const ok = this.pool.filter(p => p !== '?' && unlocked(p)); return U.pick(ok); }
   active() { if (this.o.cpu2 && this.pk[0].done) return [this.cpu]; return this.pk; }
   move(p, ev) {
     const n = this.pool.length, c = this.cols;
     if (ev.left) p.i = (p.i - 1 + n) % n; if (ev.right) p.i = (p.i + 1) % n;
-    if (ev.up) p.i = p.i - c >= 0 ? p.i - c : p.i; if (ev.down) p.i = p.i + c < n ? p.i + c : p.i;
+    if (ev.up || ev.down) {
+      // rows are centred, so step to whichever cell in the next row is nearest on screen
+      const r = Math.floor(p.i / c) + (ev.up ? -1 : 1), here = this.cell(p.i).x; let best = 1e9;
+      for (let k = r * c, from = p.i; r >= 0 && k < Math.min(n, (r + 1) * c); k++) { const d = Math.abs(this.cell(k).x - here); if (d < best - 0.01) { best = d; from = k; p.i = from; } }
+    }
     if (ev.left || ev.right || ev.up || ev.down) SND.sfx('move');
   }
   choose(p) {
@@ -339,7 +346,7 @@ class CharSelect {
         ctx.restore();
         HUD.tierPip(ctx, CHAR[id], r.x + r.w - 3, r.y + 3, 0.7);
       }
-      ctx.strokeStyle = hl ? hl : 'rgba(150,130,200,0.35)'; ctx.lineWidth = hl ? 0.9 : 0.5; GFX.rr(ctx, r.x + 0.3, r.y + 0.3, r.w - 0.6, r.h - 0.6, 2.6); ctx.stroke();
+      ctx.strokeStyle = hl ? hl : id !== '?' && CHAR[id].orig ? 'rgba(255,206,130,0.75)' : 'rgba(150,130,200,0.35)'; ctx.lineWidth = hl ? 0.9 : 0.5; GFX.rr(ctx, r.x + 0.3, r.y + 0.3, r.w - 0.6, r.h - 0.6, 2.6); ctx.stroke();
     });
     const marks = [];
     this.pk.forEach((p, j) => marks.push([p.i, j === 0 ? '#ffd23a' : '#4ab8ff', 'P' + (j + 1), p.done]));
@@ -350,8 +357,8 @@ class CharSelect {
       ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.globalAlpha = pulse; GFX.rr(ctx, r.x - 1.4 + j * 0.8, r.y - 1.4 + j * 0.8, r.w + 2.8 - j * 1.6, r.h + 2.8 - j * 1.6, 3.8); ctx.stroke(); ctx.globalAlpha = 1;
       MENU_G.strokeStyle = col; MENU_G.lineWidth = 2.6; MENU_G.globalAlpha = 0.7 * pulse; GFX.rr(MENU_G, r.x - 1.4, r.y - 1.4, r.w + 2.8, r.h + 2.8, 3.8); MENU_G.stroke(); MENU_G.globalAlpha = 1;
       const lw = FONT.width(lbl, 1, true) + 5;
-      ctx.fillStyle = col; GFX.rr(ctx, r.x - 1, r.y - 4 + j * 0.5, lw, 7, 3); ctx.fill();
-      txt(ctx, lbl, r.x + 1.5, r.y - 3 + j * 0.5, { c: OL, small: true, ol: null });
+      ctx.fillStyle = col; GFX.rr(ctx, r.x - 1, r.y + r.h - 5.5 - j * 0.5, lw, 7, 3); ctx.fill();
+      txt(ctx, lbl, r.x + 1.5, r.y + r.h - 4.5 - j * 0.5, { c: OL, small: true, ol: null });
     });
     const y = this.cell(this.pool.length - 1).y + this.cell(0).h + 6, h = H - y - 6;
     const shown = this.o.cpu2 ? (this.pk[0].done ? [[this.cpu, 'CPU', '#d0d0dc'], [this.pk[0], 'P1', '#ffd23a']] : [[this.pk[0], 'P1', '#ffd23a']]) : this.pk.map((p, j) => [p, 'P' + (j + 1), j ? '#4ab8ff' : '#ffd23a']);
@@ -365,13 +372,13 @@ class CharSelect {
 /* ---------------- stage select ---------------- */
 class StageSelect {
   constructor(onDone, onBack) { this.onDone = onDone; this.onBack = onBack; this.i = 0; this.list = STAGES.list.map(s => s.id).concat('?'); this.t = 0; }
-  rect(k) { const c = k % 4, r = Math.floor(k / 4); return { x: 26 + c * 109, y: 40 + r * 92, w: 101, h: 57 }; }
+  rect(k) { const c = k % 5, r = Math.floor(k / 5); return { x: 20 + c * 89 + (r ? 44 : 0), y: 58 + r * 84, w: 83, h: 47 }; }
   go(k) { const id = this.list[k] === '?' ? U.pick(STAGES.list).id : this.list[k]; SND.sfx('select'); this.onDone(id); }
   update() {
     this.t += DT; const ev = INP.menu(), n = this.list.length;
     if (ev.back || (INP.ptr.click && hit(this.bk || {}))) { SND.sfx('back'); this.onBack(); return; }
     if (ev.left) this.i = (this.i - 1 + n) % n; if (ev.right) this.i = (this.i + 1) % n;
-    if (ev.up && this.i - 4 >= 0) this.i -= 4; if (ev.down && this.i + 4 < n) this.i += 4;
+    if (ev.up && this.i - 5 >= 0) this.i -= 5; if (ev.down && this.i < 5) this.i = Math.min(n - 1, this.i + 5);
     if (ev.left || ev.right || ev.up || ev.down) SND.sfx('move');
     if (ev.ok) return this.go(this.i);
     for (let k = 0; k < n; k++) if (hit(this.rect(k))) { if (INP.ptr.moved) this.i = k; if (INP.ptr.click) return this.go(k); }

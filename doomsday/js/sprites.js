@@ -73,7 +73,11 @@ const SPR = (() => {
     out.rot = 0;
     return out;
   }
-  function approach(r, t, k) { for (const key of KEYS) r[key] += (t[key] - r[key]) * k; }
+  /* ov carries some of the last step's motion into this one, so limbs swing a little past the pose and settle back */
+  function approach(r, t, k, ov = 0) {
+    const v = r.v || (r.v = {});
+    for (const key of KEYS) { const o = key === 'gr' || key === 'rot' ? 0 : ov, d = (t[key] - r[key]) * k + (v[key] || 0) * o; r[key] += d; v[key] = d; }
+  }
 
   /* ---------- joint positions ---------- */
   function skel(b, r) {
@@ -671,22 +675,30 @@ const SPR = (() => {
       c.translate(0, (B.hip - B.sh * 0.95) * u + py); c.rotate(-r.rot * D2R); c.translate(0, -py);
     }
     if (o.glow) { glowPass(S, r); c.restore(); return; }
+    if (L.back && EXT.back[L.back]) EXT.back[L.back](S, r);
     if (L.cape) capeDraw(S, r);
     if (L.hairStyle === 'long' || L.hairStyle === 'mid' || L.head === 'tiara' || L.head === 'horns') if (L.hair) backHair(S, L);
     DK = true; arm(S.AB); leg(S.K); DK = false;
-    if (L.wingsBack) wings(S);
     torso(S);
     leg(S.F);
     if (L.skirt) skirt(S);
     limb(S.shX + 0.2, S.shY + 0.4, S.hx - 0.1, S.hy + B.head * 0.55, B.head * 0.36, B.head * 0.33, L.neck || L.skin || L.mask || L.hood);
-    (HEAD[L.head] || HEAD.face)(S.hx, S.hy, B.head, L);
+    (EXT.head[L.head] || HEAD[L.head] || HEAD.face)(S.hx, S.hy, B.head, L);
     if (L.collarUp) { const x = S.shX, y = S.shY; C.beginPath(); C.moveTo(x - B.sh * 0.9, y + 0.6); C.quadraticCurveTo(x - B.sh * 1.4, y - 4.2, x - B.sh * 0.2, y - 5.6); C.lineTo(x + B.sh * 0.05, y - 1.0); C.closePath(); grad(L.collarUp, x, y - 5, x - B.sh, y); }
+    if (L.mid && EXT.mid[L.mid]) EXT.mid[L.mid](S, r);
     const hp = arm(S.AF);
-    if (!o.bare) weapon(S.AF, hp);
+    if (!o.bare) { if (EXT.weapon[L.weapon]) EXT.weapon[L.weapon](S.AF, hp); else weapon(S.AF, hp); }
+    if (L.over && EXT.over[L.over]) EXT.over[L.over](S, r);
     c.restore();
     return S;
   }
-  function wings() { /* reserved for winged characters */ }
+  /* parts supplied by other files (cast.js): each is called with the painting kit while a figure is being drawn */
+  const EXT = { head: {}, weapon: {}, back: {}, mid: {}, over: {}, glow: {} };
+  const kit = {
+    get c() { return C; }, get b() { return B; }, get L() { return Lk; }, get tint() { return T; }, get t() { return TM; }, get ow() { return OW; }, get o() { return O; },
+    OUT, sn, cs, tone, col, ink, flat, fillOnly, grad, seg, limb, circ, stroke, poly, star, skull, headFill, eyeDot, mouth, face,
+  };
+  function extend(parts) { for (const k in parts) Object.assign(EXT[k], typeof parts[k] === 'function' ? parts[k](kit) : parts[k]); }
 
   /* the parts that give off light, drawn additively */
   function glowPass(S, r) {
@@ -734,6 +746,7 @@ const SPR = (() => {
       if (aura === 'gold') { GFX.dot(g, S.hx, S.hy, R * 3.2, '#fff3b0', 0.1); g.save(); g.globalAlpha *= 0.55 + Math.sin(t * 2.4) * 0.15; g.strokeStyle = '#ffe9a0'; g.lineWidth = 0.7; g.beginPath(); g.arc(S.hx - R * 0.5, S.hy - R * 0.2, R * 2.1, 0, Math.PI * 2); g.stroke(); g.restore(); }
     }
     if (L.head === 'flame') GFX.dot(g, S.hx, S.hy - R * 0.4, R * 2.2, '#ffb03a', 0.45);
+    if (L.light && EXT.glow[L.light]) EXT.glow[L.light](S, r, hf, hb);
   }
 
   /* ---------- menus and portraits ---------- */
@@ -772,5 +785,5 @@ const SPR = (() => {
     return c;
   }
 
-  return { POSE, BUILD, rig, target, approach, draw, figure, portrait, height, skel, tintImg, frames: pose => (POSE[pose] || POSE.idle).length };
+  return { POSE, BUILD, extend, rig, target, approach, draw, figure, portrait, height, skel, tintImg, frames: pose => (POSE[pose] || POSE.idle).length };
 })();

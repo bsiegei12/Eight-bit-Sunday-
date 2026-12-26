@@ -114,6 +114,7 @@ const INP = (() => {
     cv.addEventListener('pointerdown', e => { SND.init(); pos(e); ptr.down = true; ptr.click = true; if (e.pointerType === 'touch') setTouchMode(true); });
     cv.addEventListener('pointermove', e => { pos(e); ptr.moved = true; });
     addEventListener('pointerup', () => { ptr.down = false; });
+    addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !touchMode) setTouchMode(true); });
     cv.addEventListener('wheel', e => { ptr.wheel += Math.sign(e.deltaY); e.preventDefault(); }, { passive: false });
     cv.addEventListener('contextmenu', e => e.preventDefault());
   }
