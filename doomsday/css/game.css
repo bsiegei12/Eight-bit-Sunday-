@@ -1,0 +1,46 @@
+/* Avengers Doomsday: the page around the game canvas, and the on-screen controls for touch screens. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: #07050c; overflow: hidden; }
+body {
+  display: flex; align-items: center; justify-content: center;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  font: 700 15px/1 "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; color: #e8e0f0;
+}
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.stage { position: relative; line-height: 0; }
+#game { display: block; background: #000; outline: none; cursor: pointer; box-shadow: 0 0 60px rgba(90, 40, 160, 0.25); }
+.nojs { position: fixed; inset: auto 0 45% 0; text-align: center; }
+
+/* touch controls: only in a fight, only after the screen has been touched */
+.touch-ui, .pausebtn { display: none; }
+.touch.inbattle:not(.paused) .touch-ui { display: block; }
+.touch.inbattle .pausebtn { display: block; }
+.touch-ui { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+.stick {
+  position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: 14px; width: 132px; height: 132px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.04) 40%, rgba(160, 120, 255, 0.14)); border: 2px solid rgba(200, 180, 255, 0.3);
+  pointer-events: auto; touch-action: none; box-shadow: 0 0 18px rgba(120, 80, 255, 0.25) inset;
+}
+.knob {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(255, 255, 255, 0.55), rgba(180, 160, 255, 0.25)); border: 2px solid rgba(255, 255, 255, 0.5);
+  pointer-events: none; box-shadow: 0 0 14px rgba(160, 130, 255, 0.5);
+}
+.btns { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: 10px; width: 206px; height: 200px; }
+.b {
+  position: absolute; width: 60px; height: 60px; border-radius: 50%; pointer-events: auto; touch-action: none;
+  font: inherit; font-size: 16px; color: #fff; letter-spacing: 1px; text-shadow: 0 1px 2px #000;
+  background: radial-gradient(circle at 40% 30%, rgba(110, 90, 170, 0.6), rgba(30, 20, 52, 0.6)); border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+.b.on { background: radial-gradient(circle, rgba(255, 230, 140, 0.8), rgba(255, 170, 40, 0.55)); border-color: #ffd23a; box-shadow: 0 0 18px rgba(255, 200, 60, 0.7); }
+.b.atk { left: 72px; bottom: 0; }
+.b.jump { right: 0; bottom: 50px; }
+.b.spc { left: 0; bottom: 50px; }
+.b.pow { left: 72px; bottom: 92px; }
+.b.ult { right: 4px; top: 0; width: 54px; height: 54px; color: #ffd23a; border-color: rgba(255, 210, 58, 0.7); box-shadow: 0 0 12px rgba(255, 200, 60, 0.35); }
+.pausebtn {
+  position: fixed; top: max(6px, env(safe-area-inset-top)); right: max(6px, env(safe-area-inset-right)); z-index: 3;
+  width: 42px; height: 34px; border-radius: 8px; font: inherit; font-size: 16px; color: #fff;
+  background: linear-gradient(rgba(70, 50, 110, 0.75), rgba(30, 20, 52, 0.75)); border: 2px solid rgba(255, 255, 255, 0.3); touch-action: none;
+}
