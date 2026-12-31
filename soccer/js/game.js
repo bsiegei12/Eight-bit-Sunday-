@@ -10,6 +10,7 @@ import { db } from './data/db.js';
 import { kitTone } from './data/teams.js';
 import { MatchView, QUALITY } from './render/view.js';
 import { stadiumFor, TIMES } from './render/stadium.js';
+import { openStudio } from './render/portrait.js';
 import { CONDITIONS, conditionOf } from './data/weather.js';
 import { CAMERAS } from './render/cameras.js';
 import { Input } from './input/input.js';
@@ -32,7 +33,7 @@ export class Game {
     this.checkSaved(); this.canvas = $('view'); this.audio = new Audio(); this.input = new Input(this.canvas, $('touch')); this.hud = new Hud($('hud'), this.input);
     this.ui = new UI($('ui'), this); this.ui.add({ ...homeScreens, ...kickoffScreens, ...optionScreens, ...matchScreens }); this.roleById = roleById;
     this.state = 'boot'; this.acc = 0; this.last = 0; this.match = null; this.controller = null; this.spec = null; this.crowd = 0.15; this.fps = 60; this.slow = 0; this.director = new Director(this);
-    this.view = new MatchView(this.canvas, this.pickQuality());
+    this.view = new MatchView(this.canvas, this.pickQuality()); this.studio = openStudio(this.view.renderer);
     const size = () => this.view.resize(innerWidth, innerHeight); addEventListener('resize', size); size();
     addEventListener('pointerdown', () => this.audio.unlock()); addEventListener('keydown', () => this.audio.unlock());
     this.hud.e.pause.addEventListener('click', () => this.pause()); this.canvas.addEventListener('pointerdown', () => this.director.skip());
@@ -119,7 +120,7 @@ export class Game {
     const raw = this.last ? (now - this.last) / 1000 : 1 / 60; this.last = now; this.tickFrame(clamp(raw, 0, 0.1), raw);
   }
   tickFrame(dt, raw = dt) {
-    const m = this.match, V = this.view, D = this.director, open = this.ui.isOpen; if (open) { this.input.pollMenu(raw); this.ui.top?.view?.frame?.(raw); }
+    this.studio.tick(this.ui.solid ? 24 : 6); const m = this.match, V = this.view, D = this.director, open = this.ui.isOpen; if (open) { this.input.pollMenu(raw); this.ui.top?.view?.frame?.(raw); }
     const paused = this.state === 'match' && this.ui.isOpen; let vdt = dt;
     if (this.state === 'match' && !paused && !open) {
       const it = this.controller?.intent || (this._it ||= { hit: {}, rel: {} }), wants = this.input.poll(it, this);
@@ -161,7 +162,7 @@ export class Game {
     else if (this.tip > 0 && m.phase === 'play') { this.tip -= dt; const o = m.ball.owner; s = o && o.team !== c.team ? `Hold ${k('pass')} to close down, ${k('shoot')} to tackle, ${k('switch')} to switch player` : `Hold ${k('pass')} or ${k('shoot')} for more power, then let go. ${touch ? 'Push the stick to its edge' : `Hold ${k('sprint')}`} to sprint`; }
     H.hint(s);
   }
-  touchMode() { if (this.input.device !== 'touch' || !this.controller) return; const m = this.match, o = m.ball.owner || m.ball.held, t = this.controller.team; this.input.touch.mode(m.phase !== 'play' ? (m.restart?.team === t ? 'att' : 'def') : o?.isGK && o.team === t && m.ball.held ? 'gk' : (o ? o.team : m.possTeam) === t ? 'att' : 'def'); }
+  touchMode() { if (this.input.device !== 'touch' || !this.controller) return; $('touch').classList.toggle('off', this.director.busy); const m = this.match, o = m.ball.owner || m.ball.held, t = this.controller.team; this.input.touch.mode(m.phase !== 'play' ? (m.restart?.team === t ? 'att' : 'def') : o?.isGK && o.team === t && m.ball.held ? 'gk' : (o ? o.team : m.possTeam) === t ? 'att' : 'def'); }
   /** Automatic graphics: step down when the frame rate stays low. */
   watchSpeed(raw, paused) {
     if (raw > 0.5 || document.hidden) return; this.fps = lerp(this.fps, 1 / raw, 0.03); if (store.settings.quality !== 'auto' || paused) return;

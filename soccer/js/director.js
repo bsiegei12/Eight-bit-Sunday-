@@ -9,7 +9,7 @@ const PLAN = { chase: 'push players forward', allout: 'throw everyone forward', 
 
 export class Director {
   constructor(game) { this.g = game; this.reset(); }
-  reset() { this.held = false; this.skippable = null; this.next = null; this.t = 0; this.cut = null; this.setShot = null; this.end = null; this.pen = null; }
+  reset() { this.held = false; this.skippable = null; this.next = null; this.t = 0; this.cut = null; this.setShot = null; this.end = null; this.pen = null; this.near = null; this.facts = 0; }
   get busy() { return this.held || !!this.g.view.replay || !!this.skippable; }
   skip() { const s = this.skippable; if (s) { this.skippable = null; s(); } }
 
@@ -31,6 +31,13 @@ export class Director {
     ], () => { C.stop(); H.lineup(null); H.quiet(false); H.wipe(T[0].kit); g.firstHints(); });
   }
 
+  /** A look at one player while the ball is dead. Any button, or the restart, ends it. */
+  closeUp(p, sec, wait = 0.55) {
+    const g = this.g, m = g.match; if (!store.settings.closeups || !p || m.shootout || this.setShot || this.cut || this.end || this.held || g.view.replay || m.phase !== 'dead') return;
+    m.linger = Math.max(0, sec + wait - 1.3); this.near = { p, t: -wait, sec };
+  }
+  endCloseUp() { const c = this.near, g = this.g; if (!c) return; this.near = null; if (c.on) { this.skippable = null; g.view.camera.stop(); g.hud.quiet(false); g.input.flush(); } if (g.match.phase === 'dead') g.match.linger = 0; }
+
   // ------------------------------------------------------------------ match events
 
   event(e) {
@@ -43,16 +50,18 @@ export class Director {
       case 'kick': if (e.shot) { m.shotFrom = { x: e.p.x, z: e.p.z, at: m.time }; g.crowd = Math.max(g.crowd, 0.75); } if (e.p.team === mine && e.p.controlled) g.input.rumble(clamp(e.speed / 60, 0.1, 0.5), 0.2, 70); if (this.setShot && !m.shootout) this.endSetShot(0.9); break;
       case 'save': case 'post': g.crowd = Math.max(g.crowd, 0.85); if (e.type === 'post') g.input.rumble(0.7, 0.5, 180); break;
       case 'contact': if (e.p === g.controller?.player || e.man === g.controller?.player) g.input.rumble(clamp01(e.sev), 0.4, 120); break;
-      case 'foul': g.crowd = Math.max(g.crowd, 0.7); if (e.card) H.banner('', e.p.name, `${CARD[e.card]}. ${e.p.team.data.name}`, { a: e.card === 'yellow' ? '#ffd21f' : '#e03a35' }, 3); if (e.pen) H.banner('Penalty', e.p.team.opp.data.name, `Foul by ${e.p.name}`, e.p.team.opp.kit, 3); break;
+      case 'foul': g.crowd = Math.max(g.crowd, 0.7); if (e.card) H.banner('', e.p.name, `${CARD[e.card]}. ${e.p.team.data.name}`, { a: e.card === 'yellow' ? '#ffd21f' : '#e03a35' }, 3.2, e.p); if (e.pen) H.banner('Penalty', e.p.team.opp.data.name, `Foul by ${e.p.name}`, e.p.team.opp.kit, 3); if (e.card) this.closeUp(e.p, 2.1); break;
+      case 'miss': if (e.near && e.xg > 0.13 || e.xg > 0.3) this.closeUp(e.p, 1.7); break;
       case 'offside': H.banner('', 'Offside', e.p.name, e.p.team.kit, 2); break;
-      case 'injury': H.banner('', `${e.p.name} is hurt`, e.off ? 'Unable to carry on.' : 'Trying to run it off.', e.p.team.kit, 3); break;
+      case 'injury': H.banner('', `${e.p.name} is hurt`, e.off ? 'Unable to carry on.' : 'Trying to run it off.', e.p.team.kit, 3, e.p); break;
       case 'walkoff': H.banner('', `${e.p.name} goes off`, 'No substitutes left. They carry on a man short.', e.p.team.kit, 3); break;
-      case 'sub': H.banner('', `${e.on.name} comes on`, `${e.off.name} goes off${e.injured ? ' injured' : ''}. ${e.team.data.name}`, e.team.kit, 3); break;
+      case 'sub': H.change(e.team, e.on, e.off, e.injured); break;
       case 'plan': if (e.team !== mine && PLAN[e.plan]) H.caption(`${e.team.data.name} ${PLAN[e.plan]}.`, 3); break;
       case 'added': H.banner(`+${e.minutes}`, 'Added time', `${e.minutes} ${e.minutes > 1 ? 'minutes' : 'minute'}`, null, 2.6); break;
-      case 'setup': this.setPieceCamera(e); break;
+      case 'dead': this.fact(m, e); break;
+      case 'setup': this.endCloseUp(); this.setPieceCamera(e); break;
       case 'ready': if (e.kind === 'kickoff' || e.kind === 'penalty') g.audio.whistle('short'); break;
-      case 'cut': if (!e.soft) { this.endSetShot(0); if (!m.shootout) H.wipe(m.restart.team.kit); } break;
+      case 'cut': this.endCloseUp(); if (!e.soft) { this.endSetShot(0); if (!m.shootout) H.wipe(m.restart.team.kit); } break;
       case 'pen': g.crowd = e.scored ? 1 : 0.9; H.banner(e.scored ? 'Scored' : e.saved ? 'Saved' : 'Missed', e.p.name, `${m.teams[0].data.short} ${e.score[0]}–${e.score[1]} ${m.teams[1].data.short}`, e.team.kit, 2.2); break;
       case 'halftime': case 'fulltime': this.endHalf(e.type === 'fulltime'); break;
     }
@@ -77,7 +86,14 @@ export class Director {
     if (this.held && this.next && (this.t -= dt) <= 0) this.next();
     if (this.end && (this.end.t -= dt) <= 0) { const f = this.end.full; this.end = null; g.input.inMatch = false; g.hud.root.classList.add('menu'); g.ui.start(f ? 'full' : 'half'); g.syncTouch(); }
   }
-  playTick(dt) { this.goalFlow(dt); if (this.setShot && (this.setShot.t -= dt) <= 0) this.endSetShot(0); }
+  /** Now and then, while the ball is out of play, a line of match facts. */
+  fact(m, e) {
+    if (m.clock < this.facts || m.shootout || !['goalkick', 'throwin', 'corner'].includes(e.kind)) return; if (!this.facts) { this.facts = 17 + (m.seed % 7); return; } this.facts = m.clock + 14 + (m.seed % 5);
+    const [a, b] = m.teams.map(t => t.stats), tot = a.possession + b.possession || 1, row = [['Possession', `${Math.round(a.possession / tot * 100)}%`, `${Math.round(b.possession / tot * 100)}%`], ['Shots', a.shots, b.shots], ['On target', a.onTarget, b.onTarget], ['Corners', a.corners, b.corners]]; this.g.hud.fact(m.teams, row);
+  }
+  playTick(dt) {
+    const c = this.near; if (c) { c.t += dt; if (!c.on && c.t >= 0) { c.on = true; this.g.view.camera.play('hero', { p: c.p, dist: 4.4, hideMarkers: true }); this.g.hud.quiet(true); this.skippable = () => this.endCloseUp(); } else if (c.t > c.sec) this.endCloseUp(); }
+    this.goalFlow(dt); if (this.setShot && (this.setShot.t -= dt) <= 0) this.endSetShot(0); }
   /** Goal: watch the celebration, then replays while the match waits, then kick off. */
   goalFlow(dt) {
     const c = this.cut, g = this.g; if (!c || g.view.replay) return; c.t += dt; const C = g.view.camera, s = c.e.scorer;

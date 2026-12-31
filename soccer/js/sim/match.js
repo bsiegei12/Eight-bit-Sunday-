@@ -77,7 +77,7 @@ export class Match {
     this.offsideSet = null; this.offsideWhistle = false;
     this.kickoffTeam = this.teams[0];
     this.tick = 0;
-    this.phase = 'dead'; this.phaseT = 0; this.restart = null;
+    this.phase = 'dead'; this.phaseT = 0; this.linger = 0; this.restart = null;
     this.setRestart('kickoff', this.kickoffTeam, 0, 0);
     this.placeRestart(true);
   }
@@ -359,7 +359,7 @@ export class Match {
     const dogso = !inBox && dist(victim.x, victim.z, gx, 0) < 34 && !p.team.active.some(q => q !== p && !q.isGK && (q.x - victim.x) * p.team.dir < 0 && Math.abs(q.z - victim.z) < 14) && this.ball && dist(this.ball.x, this.ball.z, victim.x, victim.z) < 3;
     let card = null;
     if (sev > 0.93 || (dogso && sev > 0.45)) card = 'red';
-    else if (sev > 0.62 || (sev > 0.5 && this.rng.chance(0.5))) card = 'yellow';
+    else if (sev > 0.56 || (sev > 0.42 && this.rng.chance(0.45)) || (p.stats.fouls > 2 && !p.yellow)) card = 'yellow';      // hard, or once too often
     if (card === 'yellow') { p.yellow++; p.team.stats.yellow++; if (p.yellow > 1) card = 'second'; }
     if (card === 'red' || card === 'second') { p.team.stats.red++; this.sendOff = p; }
     const min = this.minute;
@@ -374,7 +374,7 @@ export class Match {
 
   deadBall(type, team, x, z, extra = {}) {
     if (this.shootout) { this.penResult(false); return; }
-    this.phase = 'dead'; this.phaseT = 0;
+    this.phase = 'dead'; this.phaseT = 0; this.linger = 0;                    // linger: extra seconds the presentation asks for, to show a face
     this.setRestart(type, team, x, z, extra);
     this.passTo = null; this.lastPass = null; this.offsideSet = null; this.lastShot = null; this.backPass = null;
     this.ball.owner = null;
@@ -387,7 +387,7 @@ export class Match {
     const r = this.restart;
     if (this.phase === 'dead') {
       const wait = { throwin: 0.7, goalkick: 1.3, corner: 1.4, freekick: 1.6, penalty: 2.4, kickoff: 0.4 }[r.type];
-      if (this.phaseT > wait) {
+      if (this.phaseT > wait + this.linger) {
         if (this.halfOver(true)) return;
         this.processSubs();
         this.placeRestart(false);

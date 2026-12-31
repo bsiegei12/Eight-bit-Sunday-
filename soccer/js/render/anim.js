@@ -193,6 +193,18 @@ const KP = {
 };
 CLIPS.punt = CLIPS.power; CLIPS.setkick = CLIPS.shot; CLIPS.dragback = CLIPS.roll; CLIPS.roulette = CLIPS.roll;
 
+// Reactions between passages of play. They only move the upper body, so a player can walk through them.
+const CG = makeChest();
+/** A pose whose wrists rest at a point: [out from the middle, height, forward]. */
+const handsAt = (o, [x, y, z], pole) => { const p = pose(o); chestFK(p, CG); for (const side of [1, -1]) armIK(p, CG, side, -side * x, y, z, 1, pole); return p; };
+const GESTURES = {
+  rue: [handsAt({ head: [10, 0, 0] }, [0.125, 1.775, 0.0], [1, 0.1, 0.45]), handsAt({ spine: [-5, 0, 0], chest: [-4, 0, 0], head: [-8, 0, 0] }, [0.125, 1.77, -0.07], [1, 0.1, 0.35]), 0.35],
+  argue: [pose({ arms: [30, 26, 40, 66, -20], spine: [2, 0, 0], head: [-6, 0, 0] }), pose({ arms: [50, 38, 46, 40, -30], spine: [6, 0, 0], head: [-10, 0, 0] }), 1.1],
+  applaud: [handsAt({ head: [-4, 0, 0] }, [0.085, 1.33, 0.37], [0.4, -1, -0.2]), handsAt({ head: [-4, 0, 0] }, [0.2, 1.35, 0.36], [0.5, -1, -0.2]), 2.6],
+  point: [pose({ armR: [84, 14, 0, 6, 0], armL: [8, 12, -10, 20, 5] }), pose({ armR: [78, 26, 0, 10, 0], armL: [8, 12, -10, 20, 5] }), 0.8],
+  hips: [handsAt({ head: [8, 0, 0] }, [0.185, 1.09, 0.02], [1, 0, -0.55]), handsAt({ spine: [2, 0, 0], head: [16, 0, 0] }, [0.185, 1.09, 0.02], [1, 0, -0.55]), 0.3],
+};
+const UPPER = [D.sPitch, D.sYaw, D.sRoll, D.cPitch, D.cYaw, D.cRoll, D.nPitch, ...[0, 1, 2, 3, 4].flatMap(i => [D.armR + i, D.armL + i])].filter(i => i !== undefined);
 const CHEERS = [
   { a: pose({ arms: [10, 158, 0, 10, 0], head: [-24, 0, 0], spine: [-8, 0, 0], legs: [6, 12, 10, 8, 2] }), hop: 0.0 },                       // arms wide to the crowd
   { a: pose({ armR: [168, 8, 0, 14, 0], armL: [20, 30, 0, 60, 0], head: [-18, 0, 0], legs: [14, 8, 10, 24, 0] }), hop: 0.16 },                  // fist up, jumping
@@ -292,6 +304,9 @@ export class Animator {
     // ---- throw-in and carrying: hands on the ball
     if (ctx.holding === 'throw' && !a) for (let i = 0; i < 5; i++) out[D.armR + i] = out[D.armL + i] = CLIPS.throwin[0].p[D.armR + i];
 
+    if (this.gest) {
+      const q = this.gest; q.t += dt; if (q.t >= q.dur) this.gest = null; else { const G = GESTURES[q.name], f = 0.5 - 0.5 * Math.cos(q.t * G[2] * TAU), gw = clamp01(q.t / 0.35) * clamp01((q.dur - q.t) / 0.45) * (1 - clamp01((v - 3) / 2)) * (1 - this.actW) * (ctx.holding ? 0 : 1); if (gw > 0.01) for (const i of UPPER) out[i] = lerp(out[i], lerp(G[0][i], G[1][i], f), gw); }
+    }
     // ---- look at the ball
     const lying = a && (type === 'fall' || type === 'slide' || type === 'dive' && a.t > 0.12 || type === 'smother');
     if (!lying) {
@@ -309,6 +324,9 @@ export class Animator {
     this.hands(p, s, ball, a, ctx, k, out);
     return out;
   }
+
+  /** Show a reaction: rue, argue, applaud, point or hips. */
+  react(name, dur = 2) { if (GESTURES[name]) this.gest = { name, t: 0, dur }; }
 
   pickFoot(p, a, ball, s) {
     if (a.type === 'setkick' || (a.spec && (a.spec.kind === 'finesse' || a.spec.kind === 'power' || a.spec.kind === 'punt'))) return p.data.foot === 'R' ? 1 : -1;

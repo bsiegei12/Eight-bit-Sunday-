@@ -137,6 +137,14 @@ export class MatchView {
     else if (e.type === 'kick' && e.speed > 15 && b.y < 0.4) { this.burst(e.p.x + e.p.fx * 0.5, 0.05, e.p.z + e.p.fz * 0.5, 7, 1.2, b.vx * 0.1, b.vz * 0.1); }
     else if (e.type === 'tackle' && e.slide) this.burst(e.p.x + e.p.fx * 0.7, 0.05, e.p.z + e.p.fz * 0.7, 16, 1.8, e.p.vx, e.p.vz);
     else if (e.type === 'dive' || e.type === 'contact') this.burst(e.p.x, 0.05, e.p.z, 5, 1);
+    if (this.wet > 0.5 && e.type === 'bounce' && e.speed > 2.4) this.burst(e.x, 0.04, e.z, Math.min(14, Math.round(e.speed * 1.6)), 1 + e.speed * 0.14, b.vx * 0.12, b.vz * 0.12, 'spray');
+    if (this.wet > 0.5 && (e.type === 'tackle' && e.slide || e.type === 'dive')) this.burst(e.p.x, 0.04, e.p.z, 16, 2, e.p.vx * 0.6, e.p.vz * 0.6, 'spray');
+    const feel = (p, what, sec) => this.bodies.get(p)?.anim.react(what, sec);
+    if (e.type === 'miss' && (e.near || e.xg > 0.12)) { feel(e.p, 'rue', 2.4); for (const q of e.p.team.active) if (q !== e.p && !q.isGK && Math.hypot(q.x - e.p.x, q.z - e.p.z) < 16) feel(q, (q.index + Math.floor(m.time)) % 2 ? 'applaud' : 'rue', 1.9); }
+    else if (e.type === 'foul') { feel(e.p, e.card ? 'argue' : 'hips', e.card ? 2.8 : 1.6); if (e.card) for (const q of e.p.team.active) if (q !== e.p && Math.hypot(q.x - e.p.x, q.z - e.p.z) < 9) feel(q, 'argue', 2); }
+    else if (e.type === 'offside') feel(e.p, 'argue', 1.6);
+    else if (e.type === 'goal') { const gk = e.team.opp.keeper; if (gk) feel(gk, 'hips', 5); for (const q of e.team.opp.active) if (!q.isGK && q.index % 3 === 0) feel(q, 'hips', 4.5); if (e.assist) feel(e.assist, 'point', 2); }
+    else if (e.type === 'save' && e.shooter && e.xg > 0.08) feel(e.shooter, 'rue', 1.8);
     else if (e.type === 'post') this.camera.shake = 0.5;
     else if (e.type === 'cut') { if (!this.camera.shot) this.camera.cutNext = true; for (const q of this.bodies.values()) q.anim.moveW = 0; this.refP.x = b.x - 4; this.refP.z = b.z * 0.6; this.resetRecording(); }
   }

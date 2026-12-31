@@ -9,6 +9,7 @@ export const KIT = 0, SKIN = 1, HEAD = 2, EYE = 3, STRANDS = 4;
 let A = null, masks = null, loading = null;
 
 /** Load the model once. Everything else in this file needs it. */
+export const ready = () => !!A;
 export function loadPeople() {
   return loading ||= (async () => {
     const [meta, bin, img] = await Promise.all([fetch(url('body.json')).then(r => r.json()), fetch(url('body.bin')).then(r => r.arrayBuffer()), image(url('face.webp'))]);
@@ -145,7 +146,7 @@ if (gMat == 0) {
   if (gMat == 2) {
     float bz = smoothstep(uBeard.w - 0.012, uBeard.w + 0.004, 0.0);
     float mou = smoothstep(${(1.6344 - .004).toFixed(4)}, ${(1.6344 + .003).toFixed(4)}, vRest.y), low = 1.0 - mou, goat = 1.0 - smoothstep(0.024, 0.036, abs(vRest.x)); float area = uBeard.y < 0.5 ? 1.0 : uBeard.y < 1.5 ? goat : uBeard.y < 2.5 ? mou * goat : low * goat;
-    float b = ma.y * area, stub = smoothstep(0.30, 0.95, b) ; vec3 bc = uBeardC * 0.85; s = mix(s, mix(s, bc, 0.90), clamp(b * uBeard.x, 0.0, 0.96)); gRough = mix(gRough, 0.78, b * uBeard.x);
+    float b = ma.y * area; b = mix(b, smoothstep(0.10, 0.42, b), uBeard.z); vec3 bc = uBeardC * 0.85; s = mix(s, mix(s, bc, 0.90), clamp(b * uBeard.x, 0.0, 0.96)); gRough = mix(gRough, 0.78, b * uBeard.x);
     s = mix(s, uBrowC, clamp(ma.x * uFace.x, 0.0, 0.97)); float hy = mix(uFace.z, uFace.y, smoothstep(1.725, 1.785, vRest.y)); s = mix(s, mix(s, uHair, 0.9), clamp(mb.x * hy, 0.0, 0.96));
   }
   diffuseColor.rgb = s; gScatter = uSkin * vec3(0.55, 0.20, 0.13);
@@ -183,7 +184,7 @@ let none = null; const blank = () => (none ||= (() => { const t = new THREE.Data
 export function personMaterial(kitMap, look, { folds: withFolds = true, marks = null, colors = null, front = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: kitMap, roughness: 0.8, metalness: 0, side: THREE.DoubleSide }), hair = lin(look.hairColor || '#1c1410'), brow = hair.clone().lerp(lin('#0d0907'), 0.35), skin = lin(look.skin);
   const lip = skin.clone().multiply(new THREE.Color(1.02, 0.60, 0.58)).lerp(lin('#8c3f3a'), 0.16), b = look.beard || {};
-  const U = m.userData.u = { uMaskA: { value: masks[0] }, uMaskB: { value: masks[1] }, uFold: { value: foldTexture() }, uSkin: { value: skin }, uHair: { value: hair }, uBrowC: { value: brow }, uIris: { value: lin(look.eyes || '#3a2415') }, uLip: { value: lip }, uBeard: { value: new THREE.Vector4(b.dark || 0, b.area || 0, 0, 0) }, uFace: { value: new THREE.Vector4(look.brow ?? 1, look.scalp ?? HAIR[look.hair]?.scalp ?? 0.85, look.low ?? HAIR[look.hair]?.low ?? 0.7, 0) }, uTips: { value: lin(look.tips || look.hairColor || '#1c1410') }, uBeardC: { value: b.color ? lin(b.color) : brow.clone().lerp(hair, 0.4) }, uBand: { value: lin(look.band || '#f4f4f0') }, uExpr: { value: new THREE.Vector4() }, uSway: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWet: { value: 0 }, uCloth: { value: new THREE.Vector2(1.0, 0.82) },
+  const U = m.userData.u = { uMaskA: { value: masks[0] }, uMaskB: { value: masks[1] }, uFold: { value: foldTexture() }, uSkin: { value: skin }, uHair: { value: hair }, uBrowC: { value: brow }, uIris: { value: lin(look.eyes || '#3a2415') }, uLip: { value: lip }, uBeard: { value: new THREE.Vector4(b.len ? Math.max(0.93, b.dark || 0) : b.dark || 0, b.area || 0, b.len ? 1 : 0, 0) }, uFace: { value: new THREE.Vector4(look.brow ?? 1, look.scalp ?? HAIR[look.hair]?.scalp ?? 0.85, look.low ?? HAIR[look.hair]?.low ?? 0.7, 0) }, uTips: { value: lin(look.tips || look.hairColor || '#1c1410') }, uBeardC: { value: b.color ? lin(b.color) : brow.clone().lerp(hair, 0.4) }, uBand: { value: lin(look.band || '#f4f4f0') }, uExpr: { value: new THREE.Vector4() }, uSway: { value: new THREE.Vector3() }, uTime: { value: 0 }, uWet: { value: 0 }, uCloth: { value: new THREE.Vector2(1.0, 0.82) },
     uMark: { value: marks || blank() }, uNum: { value: tint(colors?.num, front ? 1 : 0) }, uEdge: { value: tint(colors?.edge, colors?.edge ? 1 : 0) }, uShortNum: { value: tint(colors?.shorts, colors ? 1 : 0) }, uBoot: { value: lin(look.boots || '#16181c') }, uBoot2: { value: lin(look.boots2 || contrastOf(look.boots || '#16181c')) } };
   if (withFolds) m.defines = { ...m.defines, FOLDS: 1 }; m.customProgramCacheKey = () => 'person' + (withFolds ? 1 : 0);
   m.onBeforeCompile = s => {
@@ -205,12 +206,12 @@ if (gScatter.r > 0.0) { float nl = dot(normal, directionalLights[0].direction); 
 export class Person {
   /** kitMap: shared shirt texture. o: { height, gloves, long, near: build the close-up model too } */
   constructor(kitMap, look, o = {}) {
-    this.look = look; this.k = (o.height || 180) / 180; const shape = shapeOf(look), rest = restOf(shape.J); this.skel = new Skeleton(rest); this.lods = [o.near === false ? null : geometryOf(shape, look, { lod: 0, long: o.long, gloves: o.gloves }), geometryOf(shape, look, { lod: 1, long: o.long, gloves: o.gloves })];
+    this.look = look; this.k = (o.height || 180) / 180; const shape = shapeOf(look), rest = restOf(shape.J); this.skel = new Skeleton(rest); this.lods = [o.near === false ? null : geometryOf(shape, look, { lod: 0, long: o.long, gloves: o.gloves }), null]; this.lods[1] = o.far === false ? this.lods[0] : geometryOf(shape, look, { lod: 1, long: o.long, gloves: o.gloves });
     this.material = personMaterial(kitMap, look, o); this.mesh = new THREE.SkinnedMesh(this.lods[1], this.material); this.mesh.add(this.skel.root); this.mesh.updateMatrixWorld(true); this.mesh.bind(new THREE.Skeleton(this.skel.bones, bindOf(shape.J, rest)), new THREE.Matrix4());
     this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = false; this.group = new THREE.Group(); this.group.add(this.mesh); this.group.scale.setScalar(this.k); this.u = this.material.userData.u; this.lod = 1;
   }
   set(x, y, z, heading, pose) { this.group.position.set(x, y, z); this.group.rotation.y = Math.PI / 2 - heading; this.skel.apply(pose); }
   setLod(l) { if (!this.lods[l]) l = 1; if (l !== this.lod) { this.lod = l; this.mesh.geometry = this.lods[l]; } }
   headPosition(out) { return this.skel.bones[4].getWorldPosition(out); }
-  dispose() { this.lods.forEach(g => g?.dispose()); this.material.dispose(); this.mesh.skeleton.dispose(); }
+  dispose() { new Set(this.lods).forEach(g => g?.dispose()); this.material.dispose(); this.mesh.skeleton.dispose(); }
 }

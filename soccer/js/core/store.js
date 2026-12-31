@@ -4,7 +4,7 @@ const KEY = 'sunday-eleven-v1';
 export const DEFAULTS = {
   settings: {
     camera: 'broadcast', zoom: 0.5, quality: 'auto', master: 0.8, crowd: 0.8, effects: 0.9, voice: false,
-    passAssist: true, autoSwitch: true, mouseAim: true, radar: true, captions: true, replays: true, vibration: true, autoSprint: true, sprintToggle: false, keyHints: true,
+    passAssist: true, autoSwitch: true, mouseAim: true, radar: true, captions: true, replays: true, closeups: true, vibration: true, autoSprint: true, sprintToggle: false, keyHints: true,
     deadL: 0.12, deadR: 0.2, outer: 0.94, trigger: 0.3, dpad: 'move', touchSize: 1, touchLeft: false,
   },
   setup: { home: 'har', away: 'vul', homeKit: 0, awayKit: 1, side: 0, stadium: 'home', time: 'day', weather: 'clear', difficulty: 'rookie', sliders: {}, adaptive: false, adaptX: null, halfMinutes: 4, rules: { offside: true, fouls: true, injuries: true, extraTime: false } },

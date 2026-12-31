@@ -2,6 +2,7 @@
 import { h, frag, esc, inkOn, fold } from './dom.js';
 import { paintPattern, paintCrest } from '../render/kits.js';
 import { clamp } from '../core/math.js';
+import { photo } from '../render/portrait.js';
 
 export const btn = (label, fn, o = {}) => h('button.btn', { class: o.cls || '', 'data-nav': '', 'data-key': o.key, 'data-first': o.first ? '' : null, disabled: o.disabled, onclick: e => fn(e) }, label);
 
@@ -76,6 +77,8 @@ export const form = list => h('span.form', { 'aria-label': 'Form ' + list.join('
 export const stat = (label, value, sub) => h('div.stat', h('b', value), h('span', label), sub ? h('small', sub) : null);
 export const matchRating = r => h('span.mr', { class: r >= 8 ? 'a' : r >= 7 ? 'b' : r >= 6 ? 'c' : 'd' }, r ? r.toFixed(1) : '–');
 
+/** A picture of a player's head and shoulders. o: { team, kit: a strip (goalkeepers get their own), size in pixels } */
+export function face(d, { team, kit, size = 96 } = {}) { const gk = d.pos === 'GK', k = gk ? { a: '#2f9f74', b: '#10291d', pattern: 'plain', shorts: '#10291d' } : kit || team?.kits?.[0] || { a: '#5a666a', b: '#e8ecea', pattern: 'plain', shorts: '#2b3336' }; return photo(d, k, { team, gk, size }); }
 export const BOARD_SVG = '<svg viewBox="0 0 68 84" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width=".3" aria-hidden="true"><rect x="2" y="2" width="64" height="80"/><path d="M2 30h64"/><circle cx="34" cy="30" r="8"/><rect x="15" y="67" width="38" height="15"/><rect x="25" y="76.5" width="18" height="5.5"/><path d="M27 67a8 8 0 0 1 14 0"/></svg>';
 /** Where a formation slot sits on the tactics board, in per cent. */
 export const boardPos = s => ({ left: 50 + s.z * 40, top: s.pos === 'GK' ? 90 : 76 - s.x * 64 });

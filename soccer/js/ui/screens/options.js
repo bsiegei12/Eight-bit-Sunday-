@@ -33,7 +33,7 @@ export const optionScreens = {
     const S = store.settings, g = ui.game, tab = st.tab || 'view', set = (k, full) => v => { S[k] = v; g.applySettings(full); };
     const tg = (label, k, note) => toggle({ label, note, value: S[k] !== false, onChange: set(k) }), vol = (label, k, note) => slider({ label, note, min: 0, max: 1, step: 0.05, value: S[k], format: pc, onChange: set(k) });
     const body = {
-      view: () => [group('Camera', stepper(ui, { label: 'Match camera', options: CAMERAS.map(c => [c.id, c.name, c.hint]), value: S.camera, onChange: set('camera') }), vol('Zoom', 'zoom'), tg('Goal replays', 'replays')),
+      view: () => [group('Camera', stepper(ui, { label: 'Match camera', options: CAMERAS.map(c => [c.id, c.name, c.hint]), value: S.camera, onChange: set('camera') }), vol('Zoom', 'zoom'), tg('Goal replays', 'replays'), tg('Close-ups when play stops', 'closeups')),
         group('Graphics', stepper(ui, { label: 'Quality', note: 'Automatic steps down by itself when the match stutters.', options: [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], value: S.quality, onChange: set('quality', true) })),
         group('On screen', tg('Radar', 'radar'), tg('Control reminders', 'keyHints'), tg('Commentary captions', 'captions'))],
       sound: () => [group(null, vol('Overall volume', 'master'), vol('Crowd', 'crowd'), vol('Effects', 'effects'), window.speechSynthesis ? toggle({ label: 'Spoken commentary', note: "Uses your device's own voice.", value: S.voice, onChange: v => { S.voice = v; g.applySettings(); if (v) g.audio.say('Good afternoon, and welcome to the match.', true); else g.audio.hush(); } }) : null)],
