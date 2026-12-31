@@ -1,9 +1,10 @@
 // anim.js - decides the pose of every player each frame. Locomotion comes from sampled gait curves whose stride is
 // measured from the legs themselves, so feet do not skate; actions (kicks, tackles, dives) are keyframed clips
 // timed from the simulation's own strike times; a final IK pass puts the boot on the ball.
-import { D, NDOF, makePose, mirrorPose, blendPose, legFK, legIK, lowestSole, makeLeg, LEG } from './rig.js';
+import * as THREE from '../../vendor/three.module.min.js';
+import { D, NDOF, makePose, mirrorPose, blendPose, legFK, legIK, lowestSole, clearFeet, makeLeg, LEG, armIK, chestFK, makeChest } from './rig.js';
 import { clamp, clamp01, lerp, smoothstep, angleDiff, wrapAngle, damp } from '../core/math.js';
-import { divePose } from '../sim/keeper.js';
+import { divePose, reflexPose } from '../sim/keeper.js';
 
 const R = Math.PI / 180, TAU = Math.PI * 2;
 
@@ -164,6 +165,11 @@ const CLIPS = {
     [-0.4, { off: [0, -0.34, 0], hips: [6, 0, 0], legR: [40, 58, 30, 30, 0], legL: [40, 58, 30, 30, 0], arms: [24, 62, 0, 10, 0], spine: [10, 0, 0], free: 1 }],
     [0.3, { off: [0, -0.36, 0], hips: [6, 0, 0], legR: [40, 62, 30, 26, 0], legL: [40, 62, 30, 26, 0], arms: [20, 66, 0, 10, 0], spine: [10, 0, 0], free: 1 }],
     [1, { legs: [20, 8, 10, 30, 0] }]]),
+  // A shot blocker: side on, one leg out, hands behind the back.
+  block: C([[-1, { legs: [30, 10, 10, 44, -8], hips: [10, 0, 0], arms: [-10, 20, 0, 40, 0] }],
+    [-0.35, { hips: [6, 10, 10], spine: [10, 0, 6], legR: [34, 34, 20, 14, 6], legL: [34, 10, 14, 74, -10], arms: [-46, 8, 40, 66, 0], head: [-6, 0, 0] }],
+    [0.45, { hips: [6, 10, 10], spine: [10, 0, 6], legR: [32, 36, 20, 12, 6], legL: [36, 10, 14, 78, -10], arms: [-46, 8, 40, 66, 0], head: [-6, 0, 0] }],
+    [1, { legs: [20, 8, 10, 32, -4], hips: [6, 0, 0], arms: [-10, 20, 0, 40, 0] }]]),
   stepover: C([[-1, { legs: [20, 8, 10, 34, -4], hips: [8, 0, 0] }],
     [-0.4, { hips: [8, 10, 0], spine: [8, 0, 0], legR: [46, -14, 0, 54, 10], legL: [14, 8, 10, 36, -6], arms: [10, 44, 0, 50, 0] }],
     [0, { hips: [10, -8, -6], spine: [8, 6, 8], legR: [50, 30, 10, 50, 10], legL: [16, 8, 10, 40, -8], armR: [10, 60, 0, 40, 0], armL: [20, 40, 0, 60, 0] }],
@@ -173,6 +179,17 @@ const CLIPS = {
     [0, { hips: [8, 0, 8], spine: [8, 0, -8], legR: [34, 4, 20, 50, 20], legL: [10, 12, 10, 36, 0], arms: [6, 54, 0, 40, 0] }],
     [0.5, { hips: [8, 0, -4], legR: [20, 26, 20, 40, 6], legL: [16, 2, 10, 40, 0], arms: [6, 48, 0, 46, 0] }],
     [1, { legs: [20, 8, 10, 34, 0], hips: [10, 0, 0] }]]),
+};
+// Keeper key poses. Arms are only a starting point: they are aimed at the ball afterwards.
+const KP = {
+  push: pose({ legR: [34, 26, 16, 62, 6], legL: [26, 12, 12, 40, 6], hips: [14, 0, 8], spine: [10, 0, 4], chest: [6, 0, 0], arms: [30, 40, 0, 50, 0] }),
+  knees: pose({ off: [0, -0.5, 0.02], hips: [26, 0, 6], spine: [22, 0, 0], chest: [8, 0, 0], legR: [66, 10, 10, 128, 30], legL: [96, 14, 12, 104, -14], head: [-26, 0, 0], arms: [40, 14, 0, 30, 0], free: 1 }),
+  rise: pose({ hips: [24, 0, 0], spine: [16, 0, 0], chest: [8, 0, 0], legR: [44, 9, 10, 88, 8], legL: [74, 9, 10, 78, -16], head: [-24, 0, 0], arms: [30, 14, 0, 40, 0] }),
+  scoop: pose({ hips: [40, 0, 0], spine: [30, 0, 0], chest: [16, 0, 0], legR: [106, 8, 14, 118, -14], legL: [50, 12, 26, 100, 40], head: [-30, 0, 0], arms: [70, 0, 0, 10, 0] }),
+  take: pose({ hips: [10, 0, 0], spine: [12, 0, 0], chest: [6, 0, 0], legs: [26, 9, 10, 40, -8], head: [-10, 0, 0], arms: [60, 4, 0, 50, 0] }),
+  high: pose({ hips: [-4, 0, 0], spine: [-6, 0, 0], legR: [44, 6, 8, 66, 20], legL: [-4, 6, 8, 16, 34], head: [-28, 0, 0], arms: [165, 8, 0, 16, 0], free: 1 }),
+  tip: pose({ hips: [-8, 0, 0], spine: [-12, 0, 0], chest: [-8, 0, 0], legR: [10, 6, 8, 34, 34], legL: [-8, 8, 8, 40, 34], head: [-30, 0, 0], arms: [150, 20, 0, 20, 0], free: 1 }),
+  lunge: pose({ hips: [8, 0, 14], spine: [8, 0, 8], legR: [26, 34, 24, 26, 4], legL: [30, 14, 14, 62, -8], head: [-12, 0, 0], arms: [20, 50, 0, 30, 0] }),
 };
 CLIPS.punt = CLIPS.power; CLIPS.setkick = CLIPS.shot; CLIPS.dragback = CLIPS.roll; CLIPS.roulette = CLIPS.roll;
 
@@ -195,13 +212,16 @@ function sampleClip(clip, t, out) {
 }
 
 // ---------------------------------------------------------------- per-player animator
+const KEEP = { dive: 'dive', reflex: 'reflex', catch: 'take', tip: 'tip', punch: 'punch', smother: 'smother' };                                      // engine action → method
+const PALM = 0.085, POLE = [0.75, -0.65, -0.35], ARM0 = new Float32Array(5);
+const SCR3 = makePose(), SCR4 = makePose(), SCR5 = makePose(), CHEST = makeChest(), VT = new THREE.Vector3(), VS = new THREE.Vector3();
 const SCR = makePose(), SCR2 = makePose(), LEGS = [makeLeg(), makeLeg()];
 export class Animator {
   constructor(seed = 0) {
     this.pose = makePose(); this.pose.set(IDLE);
     this.phase = seed * 0.37 % 1; this.seed = seed * 1.7; this.t = seed;
     this.lookY = 0; this.lookP = 0; this.reverse = false; this.swing = 0; this.leanF = 0; this.leanS = 0;
-    this.moveW = 0; this.crouch = 0; this.actW = 0; this.clipPose = makePose(); this.lastType = null; this.foot = 1; this.footW = 0;
+    this.moveW = 0; this.crouch = 0; this.actW = 0; this.clipPose = makePose(); this.lastType = null; this.foot = 1; this.footW = 0; this.hug = 0; this.aim = null; this.grab = null; this.ballPos = null;
   }
 
   /**
@@ -270,10 +290,10 @@ export class Animator {
       blendPose(out, out, this.clipPose, this.actW * (1 - run));
     }
     // ---- throw-in and carrying: hands on the ball
-    if (ctx.holding === 'throw' && !a) { for (let i = 0; i < 5; i++) { out[D.armR + i] = out[D.armL + i] = CLIPS.throwin[0].p[D.armR + i]; } }
+    if (ctx.holding === 'throw' && !a) for (let i = 0; i < 5; i++) out[D.armR + i] = out[D.armL + i] = CLIPS.throwin[0].p[D.armR + i];
 
     // ---- look at the ball
-    const lying = a && (type === 'fall' || type === 'slide' || type === 'dive' || type === 'smother');
+    const lying = a && (type === 'fall' || type === 'slide' || type === 'dive' && a.t > 0.12 || type === 'smother');
     if (!lying) {
       const by = Math.atan2(ball.z - s.z, ball.x - s.x), d = Math.hypot(ball.x - s.x, ball.z - s.z);
       const want = clamp(angleDiff(s.heading, by), -1.3, 1.3) * clamp01(d / 0.8), wp = clamp(Math.atan2(1.6 * k - ball.y, Math.max(d, 0.7)), -0.6, d < 2 ? 0.7 : 0.25);
@@ -285,6 +305,8 @@ export class Animator {
     // ---- boots on the ball for touches and strikes, then plant the feet
     this.ballIK(p, s, ball, a, ctx, k, out);
     if (free < 1) { const low = lowestSole(out); if (low < 0 || (this.moveW < 0.5 || this.actW > 0.4)) out[D.hy] -= low * (1 - free) * (low < 0 ? 1 : this.actW > 0.4 ? this.actW : 1 - this.moveW); }
+    if (free > 0 && s.y < 0.6) clearFeet(out, -s.y / k);
+    this.hands(p, s, ball, a, ctx, k, out);
     return out;
   }
 
@@ -301,10 +323,9 @@ export class Animator {
       out[D.hy] = 0; if (c.hop) { const h = Math.abs(Math.sin(t * 5.2)); out[D.hy] = h * c.hop; out[D.legR + 3] += h * 0.3; return h > 0.1 ? 1 : 0; }
       out[D.sRoll] += Math.sin(t * 2.5) * 0.08; return 0;
     }
-    if (type === 'dive') return this.dive(p, a, t, out);
+    if (KEEP[type]) return this[KEEP[type]](p, a, t, out, s);
     let clip = CLIPS[type] || CLIPS.pass, u;
-    if (type === 'catch') { clip = a.ty > 1.85 || p.y > 0.05 ? CLIPS.reachup : CLIPS.catch; u = t < 0.16 ? t / 0.16 - 1 : (t - 0.16) / (a.dur - 0.16); if (a.ty < 0.7 && clip === CLIPS.catch) { sampleClip(clip, u, out); const lo = Math.sin(clamp01(t / a.dur) * Math.PI); out[D.hPitch] += lo * 0.7; out[D.sPitch] += lo * 0.4; out[D.legR + 3] += lo * 0.5; out[D.legL + 3] += lo * 0.7; out[D.legR] += lo * 0.4; out[D.legL] += lo * 0.2; return 0; } }
-    else if (type === 'setkick') {
+    if (type === 'setkick') {
       // Run-up first, then the strike.
       const start = Math.max(0, a.strike - 0.3);
       if (t < start) { out.set(this.pose); return 0; }
@@ -315,32 +336,85 @@ export class Animator {
       u = t < at ? t / at - 1 : (t - at) / Math.max(0.05, a.dur - at);
     }
     let free = sampleClip(clip, clamp(u, -1, 1), out);
-    if (this.foot < 0 && clip !== CLIPS.catch) { mirrorPose(out, SCR2); out.set(SCR2); }
+    if (type === 'block' ? a.side < 0 : this.foot < 0) { mirrorPose(out, SCR2); out.set(SCR2); }
     if (type === 'dragback' || type === 'roulette') { out[D.armR + 1] += 0.4; out[D.armL + 1] += 0.4; }
     return free;
   }
 
+  // ---------------------------------------------------------------- goalkeeper movements
+  // Each returns how free of the ground the feet are, and leaves this.aim = where the hands go: { x, y, z } in the
+  // world, two = both hands, w = how far the arms have committed. hands() then bends the arms to get there.
+
   /** The dive uses the same reach model as the collision code, so what you see is what saves the ball. */
-  dive(p, a, t, out) {
-    const q = divePose(p, { ...a, t }), k = p.data.height / 180, side = a.side;                  // side +1 = his own right
-    out.fill(0);
-    const up = clamp01((t - 0.72) / (a.dur - 0.72)), e = q.e;                                    // getting back up at the end
-    const tilt = lerp(q.tilt, 0.15, up);
-    out[D.hRoll] = side * tilt; out[D.hYaw] = 0;
-    out[D.hy] = (lerp(q.hy, 0.86, up) - p.y) / k - LEG.hipHeight;
-    out[D.hx] = 0;
-    // Aim both arms from the shoulders at the hands' target, in the tilted frame of the body.
-    const dx = Math.hypot(q.ax - q.sx, q.az - q.sz) * Math.sign((q.ax - q.sx) * -p.fz * side + (q.az - q.sz) * p.fx * side || 1), dy = q.ay - q.sy;
-    const world = Math.atan2(dx, -dy), rel = clamp(world - tilt, 0.2, 3.1);                      // angle from hanging down, outward on the dive side
-    const lead = side > 0 ? D.armR : D.armL, trail = side > 0 ? D.armL : D.armR;
-    out[lead + 1] = lerp(0.6, rel, e) * (1 - up); out[lead + 3] = lerp(0.6, 0.12, e) + up; out[lead] = 0.25;
-    out[trail] = lerp(0.8, 2.2, e) * (1 - up) + up * 0.7; out[trail + 1] = lerp(0.2, clamp(Math.PI * 2 - rel - 2.9, -0.4, 0.6), e) * (1 - up); out[trail + 3] = 0.35 + up;
-    out[D.nRoll] = -side * 0.25; out[D.nYaw] = -side * 0.3 * (1 - up);
-    const near = side > 0 ? D.legR : D.legL, far = side > 0 ? D.legL : D.legR;
-    out[near] = lerp(0.5, 0.15, e) + up * 1.3; out[near + 1] = 0.1; out[near + 3] = lerp(0.9, 0.25, e) + up * 1.5; out[near + 4] = 0.5;
-    out[far] = lerp(0.3, 0.7, e) - up * 0.4; out[far + 1] = 0.25; out[far + 3] = lerp(0.5, 0.95, e) + up * 0.6; out[far + 4] = 0.5;
-    out[D.sPitch] = up * 0.4; out[D.hPitch] = up * 0.4;
-    return 1 - up * 0.4;
+  dive(p, a, t, out, s) {
+    const q = divePose(p, { ...a, t }), k = p.data.height / 180, side = a.side, low = a.style === 'low', get = 0.62, upT = Math.max(a.flight + 0.25, a.dur - get), up = clamp01((t - upT) / (a.dur - upT));
+    const near = side > 0 ? D.legR : D.legL, far = side > 0 ? D.legL : D.legR, e = q.e, land = q.fall, go = smoothstep(0, 0.45, t / Math.max(0.12, a.reachT));
+    // push off from the near leg, stretch, then lie on that side
+    if (side > 0) out.set(KP.push); else mirrorPose(KP.push, out); const crouch = 0.17 * Math.sin(Math.min(1, t / 0.1) * Math.PI / 2) * (1 - e);
+    const tilt = Math.min(1.40, q.tilt), hy = Math.max(q.hy, lerp(0, 0.215, land)); SCR3.set(out); const o = SCR3; o.fill(0);
+    o[D.hRoll] = side * tilt; o[D.hYaw] = -side * 0.22 * land; o[D.hPitch] = 0.1 * (1 - land); o[D.sRoll] = side * lerp(0.14, -0.05, land); o[D.cRoll] = side * lerp(0.1, 0, land); o[D.sPitch] = lerp(-0.08, 0.16, land); o[D.nRoll] = -side * lerp(0.15, 0.4, land); o[D.nPitch] = -0.12;
+    o[D.hy] = (hy - p.y) / k - LEG.hipHeight - crouch;
+    o[near] = lerp(lerp(0.35, -0.12, e), 0.35, land); o[near + 1] = lerp(0.12, -(Math.PI / 2 - tilt) - 0.02, land); o[near + 3] = lerp(lerp(0.7, 0.18, e), 0.55, land); o[near + 4] = 0.55; o[near + 2] = 0.1;
+    o[far] = lerp(lerp(0.35, 0.95, e), 0.75, land); o[far + 1] = lerp(0.2, 0.26, land); o[far + 3] = lerp(lerp(0.6, 1.35, e), 1.05, land); o[far + 4] = 0.45; o[far + 2] = 0.2;
+    if (low) { o[far] = lerp(o[far], 0.6, e); o[far + 3] = lerp(o[far + 3], 0.75, e); }
+    for (const i of [D.armR, D.armL]) { o[i] = lerp(0.7, 1.3, e); o[i + 1] = 0.4; o[i + 3] = 0.6; }
+    blendPose(out, out, o, Math.max(go, land));
+    let free = 1;
+    if (up > 0) {                                                                         // roll on to the knees, then stand
+      const A = up < 0.45 ? KP.knees : KP.rise, k1 = side > 0 ? A : mirrorPose(A, SCR4), f = up < 0.45 ? smoothstep(0, 0.45, up) : 1; if (up < 0.45) blendPose(out, out, k1, f); else { const K0 = side > 0 ? KP.knees : mirrorPose(KP.knees, SCR5), m = smoothstep(0.45, 0.8, up); blendPose(out, K0, k1, m); if (up > 0.8) blendPose(out, out, KEEPER, smoothstep(0.8, 1, up)); } free = 1 - smoothstep(0.5, 0.75, up);
+    }
+    const one = a.hands === 1 ? (a.style === 'high' ? -side : side) : 0;                       // the top hand for high ones, the near hand for low ones
+    this.aim = { x: q.ax + p.fx * 0.2, y: Math.max(0.13, q.ay), z: q.az + p.fz * 0.2, one, w: smoothstep(0.02, 0.6, t / a.reachT) * (1 - smoothstep(0, 0.3, up)), rest: up > 0.05 && up < 0.6 ? side : 0 };
+    return free;
+  }
+  /** No time to dive: a hand or a foot thrown out from where he stands. */
+  reflex(p, a, t, out) {
+    const q = reflexPose(p, { ...a, t }), side = a.side || 1, k = p.data.height / 180; out.set(KEEPER); if (side > 0) SCR3.set(KP.lunge); else mirrorPose(KP.lunge, SCR3); blendPose(out, out, SCR3, q.e);
+    if (a.limb === 'leg') { const lat = Math.min(1.0, Math.abs(q.az - p.z)) / k; out[D.hy] -= 0.2 * q.e; out[side > 0 ? D.legR : D.legL] = 0.3; legIK(out, side, -side * lat, Math.max(0.1, (q.ay - 0.06) / k), 0.24, q.e); this.aim = null; return q.e * 0.85; }
+    this.aim = { x: q.ax, y: q.ay, z: q.az, one: side, w: q.e }; return 0;
+  }
+  /** Straight at him: body behind the ball, hands to its height, then into the chest. */
+  take(p, a, t, out, s) {
+    const T = clamp(a.T ?? 0.16, 0.05, 0.4), e = smoothstep(0, 1, t / T), back = smoothstep(0.35, 1, (t - T) / Math.max(0.1, a.dur - T)), style = a.style || (a.ty < 0.5 ? 'low' : a.ty > 1.95 ? 'high' : 'chest'), P = style === 'low' ? KP.scoop : style === 'high' ? KP.high : KP.take;
+    out.set(KEEPER); blendPose(out, out, P, e); if (style === 'high' && p.y < 0.05) { const m = clamp01(1 - p.y * 20); for (let i = D.legR; i < NDOF; i++) out[i] = lerp(out[i], KEEPER[i] * 0.5, m); } if (back > 0) blendPose(out, out, IDLE, back * (style === 'low' ? 1 : 0.7));
+    this.aim = { x: p.x + p.fx * (style === 'low' ? 0.42 : style === 'high' ? 0.2 : 0.36), y: Math.max(0.12, a.ty ?? 1.1), z: (a.tz ?? p.z) + p.fz * 0.3, w: e * (1 - back) }; return p.y > 0.03 ? 1 : 0;
+  }
+  /** Up and over the bar with one hand. */
+  tip(p, a, t, out) {
+    const T = a.T || 0.16, e = smoothstep(0, 1, t / Math.max(0.1, T)), side = a.side || 1, down = smoothstep(0.55, 1, t / a.dur); out.set(KEEPER); if (side > 0) SCR3.set(KP.tip); else mirrorPose(KP.tip, SCR3); blendPose(out, out, SCR3, e * (1 - down)); out[D.hRoll] += side * 0.12 * e * (1 - down);
+    const h = p.data.height / 100; this.aim = { x: p.x + p.fx * 0.16, y: p.y + lerp(h * 0.9, h * 1.26, e), z: p.z + clamp((a.tz ?? p.z) - p.z, -0.7, 0.7) * e, one: side, w: e * (1 - smoothstep(0.35, 0.8, t / a.dur)) }; return p.y > 0.03 ? 1 : 0;
+  }
+  /** Both fists through the ball. */
+  punch(p, a, t, out) {
+    const T = a.T || 0.16, e = smoothstep(0, 1, t / Math.max(0.1, T)), down = smoothstep(0.5, 1, t / a.dur); out.set(KEEPER); blendPose(out, out, KP.high, e * (1 - down)); const h = p.data.height / 100, thru = smoothstep(0, 0.12, t - T);
+    this.aim = { x: p.x + p.fx * (0.18 + 0.3 * e + 0.12 * thru), y: p.y + lerp(h * 0.72, h * 1.12, e), z: p.z + p.fz * (0.18 + 0.3 * e) + clamp((a.tz ?? p.z) - p.z, -0.6, 0.6) * e, w: e * (1 - smoothstep(0.35, 0.75, t / a.dur)), tight: 1 }; return p.y > 0.03 ? 1 : 0;
+  }
+  /** Down at the striker's feet. */
+  smother(p, a, t, out) {
+    const at = 0.25, u = t < at ? t / at - 1 : (t - at) / Math.max(0.05, a.dur - at), free = sampleClip(CLIPS.smother, clamp(u, -1, 1), out); this.aim = { x: p.x + p.fx * 0.85, y: 0.16, z: p.z + p.fz * 0.85, w: smoothstep(0.03, 0.2, t) * (1 - smoothstep(0.45, 0.65, t)) }; return free;
+  }
+
+  /** Bend the arms so the hands are on the ball: reaching for a save, holding it, or throwing it in. */
+  hands(p, s, ball, a, ctx, k, out) {
+    const type = a?.type, held = ctx.holding === 'hands', thr = ctx.holding === 'throw', fx = Math.cos(s.heading), fz = Math.sin(s.heading), dt = ctx.dt; if (!a || !KEEP[type]) this.aim = null; this.ballPos = null;
+    this.hug = held ? Math.min(1, this.hug + dt / (this.hug < 0.02 && type === 'dive' ? 0.9 : 0.34)) : 0; if (!held && !thr && !this.aim) { this.grab = null; return; }
+    const M = (x, y, z) => { const dx = x - s.x, dz = z - s.z; return [(dx * fz - dz * fx) / k, (y - s.y) / k, (dx * fx + dz * fz) / k]; }, ch = chestFK(out, CHEST); let two = true, one = 0, w = 1, g;
+    if (thr) { g = M(ball.x, ball.y, ball.z); w = clamp01(1 - (a && a.strike !== undefined ? (a.t - a.strike) / 0.12 : 0)); }
+    else if (held) {
+      if (!this.grab) { const q = this.aim; this.grab = q ? M(q.x, q.y, q.z) : M(ball.x, ball.y, ball.z); }
+      VT.set(0, -0.015, 0.245).applyQuaternion(ch.q).add(ch.o); const m = smoothstep(0.15, 1, this.hug); g = [lerp(this.grab[0], VT.x, m), lerp(this.grab[1], VT.y, m), lerp(this.grab[2], VT.z, m)];
+      if (type === 'gkthrow' || type === 'punt') { g = M(ball.x, ball.y, ball.z); one = type === 'gkthrow' ? 1 : 0; } g[1] = Math.max(g[1], (0.115 - s.y) / k);
+      this.ballPos = { x: s.x + k * (g[2] * fx + g[0] * fz), y: s.y + k * g[1], z: s.z + k * (g[2] * fz - g[0] * fx) }; if (type === 'gkthrow' || type === 'punt') this.ballPos = null;
+    } else { const q = this.aim; g = M(q.x, q.y, q.z); w = q.w; one = q.one || 0; this.tight = q.tight; this.grab = null; }
+    if (one) two = false;
+    // palms either side of the ball; the wrist sits a hand's length short of it
+    VT.set(1, 0, 0).applyQuaternion(ch.q); const gap = (this.aim?.tight && !held ? 0.045 : 0.105) / k; for (const side of [1, -1]) {
+      if (!two && side !== one) { if (this.aim?.w && !held) { const i = side > 0 ? D.armR : D.armL; out[i + 1] = lerp(out[i + 1], 0.9, w * 0.5); } continue; }
+      const sg = side > 0 ? -1 : 1, i0 = side > 0 ? D.armR : D.armL, px = g[0] + (two ? VT.x * sg * gap : 0), py = Math.max((0.07 - s.y) / k, g[1] + (two ? VT.y * sg * gap : 0)), pz = g[2] + (two ? VT.z * sg * gap : 0), pole = held ? POLE : undefined;
+      // The palm goes on the ball, and the palm sits a little way past the wrist along the forearm.
+      VS.set(sg * 0.2, 0.17, 0.02).applyQuaternion(ch.q).add(ch.o); VS.set(px - VS.x, py - VS.y, pz - VS.z).normalize(); for (let i = 0; i < 5; i++) ARM0[i] = out[i0 + i];
+      for (let n = 0; n < 3; n++) VS.lerp(armIK(out, ch, side, px - VS.x * PALM, py - VS.y * PALM, pz - VS.z * PALM, 1, pole), n ? 0.5 : 0.8).normalize(); const tx = px - VS.x * PALM, ty = py - VS.y * PALM, tz = pz - VS.z * PALM; for (let i = 0; i < 5; i++) out[i0 + i] = ARM0[i]; armIK(out, ch, side, tx, ty, tz, w, pole);
+    }
   }
 
   ballIK(p, s, ball, a, ctx, k, out) {

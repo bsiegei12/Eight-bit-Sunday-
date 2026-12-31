@@ -112,7 +112,7 @@ const rgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, 
 export function colorDistance(a, b) { const x = rgb(a), y = rgb(b); return Math.hypot((x[0] - y[0]) * 0.8, x[1] - y[1], (x[2] - y[2]) * 0.7); }
 /** Average shirt colour, allowing for two-colour patterns. */
 export function kitTone(k) {
-  const m = { stripes: 0.45, hoops: 0.45, halves: 0.5, quarters: 0.5, sash: 0.2, sleeves: 0.25, plain: 0 }[k.pattern];
+  const m = { stripes: 0.45, hoops: 0.45, halves: 0.5, quarters: 0.5, check: 0.5, diagonal: 0.5, fade: 0.45, thin: 0.28, sash: 0.2, sleeves: 0.25, band: 0.22, centre: 0.26, cross: 0.18, yoke: 0.25, pin: 0.07 }[k.pattern] || 0;
   const a = rgb(k.a), b = rgb(k.b);
   return '#' + a.map((v, i) => Math.round(v * (1 - m) + b[i] * m).toString(16).padStart(2, '0')).join('');
 }

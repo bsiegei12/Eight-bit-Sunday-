@@ -1,23 +1,28 @@
 // view.js - draws a Match. Reads the simulation, never changes it. Owns player bodies, ball, stadium, markers,
 // particles and the replay recorder.
 import * as THREE from '../../vendor/three.module.min.js';
-import { Body, NDOF } from './rig.js';
+import { NDOF } from './rig.js';
+import { Person } from './people.js';
 import { Animator, puppet } from './anim.js';
-import { playerMaterial } from './kits.js';
+import { paintKit, paintMarks, markColors } from './kits.js';
 import { createPitch, Goal, cornerFlags, BallView, ContactShadows } from './pitch.js';
 import { Stadium } from './stadium.js';
 import { MatchCamera } from './cameras.js';
 import { PITCH, TICK } from '../sim/constants.js';
 import { kitTone, colorDistance } from '../data/teams.js';
+import { lookOf } from '../data/appearance.js';
 import { clamp, clamp01, lerp, angleDiff, wrapAngle, damp } from '../core/math.js';
 
 const N = 23, SEC = 12, FPS = 60, FRAMES = SEC * FPS;                                     // 22 players and the referee
 
 export const QUALITY = {
-  low: { pixel: 1, shadows: 0, density: 0.3, name: 'Low' },
-  medium: { pixel: 1.25, shadows: 1024, density: 0.65, name: 'Medium' },
-  high: { pixel: 2, shadows: 2048, density: 1, name: 'High' },
+  // near: how close (metres, at a normal lens) a player must be to get the detailed model. sheet: size of a kit's texture.
+  low: { pixel: 1, shadows: 0, density: 0.3, near: 5, sheet: 512, name: 'Low' },
+  medium: { pixel: 1.25, shadows: 1024, density: 0.65, near: 14, sheet: 1024, name: 'Medium' },
+  high: { pixel: 2, shadows: 2048, density: 1, near: 26, sheet: 2048, name: 'High' },
 };
+
+const MOODS = { none: {}, joy: { shout: 0.75, smile: 0.6 }, pain: { strain: 0.95, shout: 0.25 }, effort: { strain: 0.8 }, sprint: { strain: 0.35 } };
 
 export class MatchView {
   constructor(canvas, quality = 'high') {
@@ -28,7 +33,7 @@ export class MatchView {
     this.goals = [new Goal(-1), new Goal(1)]; for (const g of this.goals) this.scene.add(g.group);
     this.ball = new BallView(); this.scene.add(this.ball.mesh, this.ball.blob);
     this.blobs = new ContactShadows(N); this.scene.add(this.blobs.mesh);
-    this.bodies = new Map(); this.slots = [];
+    this.bodies = new Map(); this.slots = []; this.sheets = new Map();
     this.refP = puppet({ id: 'ref', height: 182, foot: 'R', look: { skin: 2, hair: 2, hairColor: '#2b1c12', beard: 0, boots: '#111111', sleeves: 'short' } });
     this.refA = new Animator(99); this.refP.x = this.refP.z = 6;
     this.buildMarkers(); this.buildParticles();
@@ -59,13 +64,15 @@ export class MatchView {
     for (const g of this.goals) g.u.uLight.value = this.stadium.T.net;
   }
 
+  /** One texture sheet per strip, shared by everyone who wears it. */
+  sheetFor(kit, o) { const k = JSON.stringify([kit, o.gk, o.ref, o.team?.id]); let t = this.sheets.get(k); if (!t) this.sheets.set(k, t = paintKit(kit, { ...o, size: QUALITY[this.quality].sheet })); return t; }
+  dress(d, kit, o) {
+    const look = lookOf(d), long = look.sleeves === 'long' || o.gk, front = !!o.team?.national && !o.ref;
+    const b = new Person(this.sheetFor(kit, o), look, { height: d.height, long, gloves: o.gk, front, folds: this.quality !== 'low', marks: o.ref ? null : paintMarks(d.shirt || d.last, d.number), colors: o.ref ? null : markColors(kit) }); this.scene.add(b.group); return b;
+  }
   bodyFor(p) {
     let b = this.bodies.get(p);
-    if (!b) {
-      const gk = p.isGK, kit = gk ? this.keeperKit(p.team) : p.team.kit;
-      b = new Body(playerMaterial({ team: p.team.data, kit, data: p.data, gk }), p.data.look.hair, p.data.height, p.data.build);
-      b.anim = new Animator(p.index + p.team.side * 13); this.scene.add(b.group); this.bodies.set(p, b);
-    }
+    if (!b) { const gk = p.isGK; b = this.dress(p.data, gk ? this.keeperKit(p.team) : p.team.kit, { team: p.team.data, gk }); b.anim = new Animator(p.index + p.team.side * 13); b.who = p; this.bodies.set(p, b); }
     return b;
   }
   /** Keepers must stand out from both teams and from each other. */
@@ -82,15 +89,16 @@ export class MatchView {
     const kit = { pattern: 'plain', a: '#17181c', b: '#e9e6da', shorts: '#17181c', socks: '#17181c', num: '#e9e6da' };
     const clash = match.teams.some(t => { const n = parseInt(kitTone(t.kit).slice(1), 16); return ((n >> 16) & 255) + ((n >> 8) & 255) + (n & 255) < 190; });
     if (clash) Object.assign(kit, { a: '#f0c419', b: '#17181c' });
-    this.refB = new Body(playerMaterial({ team: match.teams[0].data, kit, data: { ...this.refP.data, last: '', number: '' }, ref: true }), 2, 182, 0); this.scene.add(this.refB.group);
+    this.refB = this.dress(this.refP.data, kit, { ref: true });
     this.resetRecording();
   }
   clearMatch() {
     for (const b of this.bodies.values()) this.dropBody(b);
+    for (const t of this.sheets.values()) t.dispose(); this.sheets.clear();
     this.bodies.clear(); if (this.refB) this.dropBody(this.refB); this.refB = null; this.match = null; this.replay = null;
     this.marker.visible = this.ring.visible = this.target.visible = false;
   }
-  dropBody(b) { this.scene.remove(b.group); b.mesh.material.map?.dispose(); b.mesh.material.dispose(); b.mesh.skeleton.dispose(); }
+  dropBody(b) { this.scene.remove(b.group); if (b.u.uMark.value.image?.width > 1) b.u.uMark.value.dispose(); b.dispose(); }
 
   // ------------------------------------------------------------------ markers and particles
 
@@ -144,9 +152,26 @@ export class MatchView {
     const cam = this.camera.cam;
     if (this.stadium) { this.stadium.nearGroup.visible = !this.camera.insideNear; this.stadium.update(dt, cam); this.stadium.focus(this.camera.shot ? this.camera.look.x : this.w.ball.x, this.camera.shot ? this.camera.look.z : this.w.ball.z); this.flags.userData.update(this.stadium.t); }
     for (const g of this.goals) g.update(dt);
-    this.stepParticles(dt);
+    this.stepParticles(dt); this.detail(dt);
     this.markers(ui);
   }
+
+  /** Per frame: choose each player's level of detail, let cloth and hair trail the movement, blink and set the face. */
+  detail(dt) {
+    const cam = this.camera.cam, near = QUALITY[this.quality].near * Math.tan(13 * Math.PI / 180) / Math.tan(cam.fov * Math.PI / 360), t = this.clock, all = this._all || (this._all = []); all.length = 0; for (const b of this.slots) all.push(b); if (this.refB) all.push(this.refB);
+    all.forEach((b, i) => {
+      const g = b.group; if (!g.visible) return; const d = g.position.distanceTo(cam.position); b.setLod(d < near * (b.lod ? 0.92 : 1.05) ? 0 : 1);
+      const q = b.last || (b.last = { x: g.position.x, y: g.position.y, z: g.position.z, vx: 0, vy: 0, vz: 0, sx: 0, sy: 0, sz: 0 }); if (dt > 0) {
+        let vx = (g.position.x - q.x) / dt, vy = (g.position.y - q.y) / dt, vz = (g.position.z - q.z) / dt; if (Math.hypot(vx, vz) > 14) vx = vy = vz = 0; const h = g.rotation.y, c = Math.cos(h), s = Math.sin(h), lx = vx * c - vz * s, lz = vx * s + vz * c;                      // into the player's own frame
+        const k = Math.min(1, dt * 9); q.sx += (clamp(-lx * 0.0045, -0.03, 0.03) - q.sx) * k; q.sz += (clamp(-lz * 0.0045, -0.034, 0.02) - q.sz) * k; q.sy += (clamp(-vy * 0.012, -0.02, 0.05) - q.sy) * k; q.x = g.position.x; q.y = g.position.y; q.z = g.position.z;
+        b.u.uSway.value.set(q.sx, q.sy, q.sz); b.u.uTime.value = t * (0.35 + Math.min(1.4, Math.hypot(vx, vz) * 0.2)) + i;
+      }
+      if (b.lod === 0) { const e = b.u.uExpr.value, bl = (t * 0.27 + i * 0.37) % 1, blink = bl > 0.965 ? Math.sin((bl - 0.965) / 0.035 * Math.PI) : 0, m = b.mood || (b.mood = { shout: 0, smile: 0, strain: 0 }), w = this.moodOf(b); for (const n in m) m[n] += ((w[n] || 0) - m[n]) * Math.min(1, dt * 7); e.set(Math.max(blink, 0), m.shout, m.smile, m.strain); }
+      b.u.uWet.value = this.wet || 0;
+    });
+  }
+  /** What a face shows: effort in sprints and jumps, joy after goals, a shout when calling. */
+  moodOf(b) { const p = b.who; if (!p) return MOODS.none; const a = p.action?.type; return a === 'celebrate' ? MOODS.joy : a === 'fall' || a === 'stumble' ? MOODS.pain : a === 'header' || a === 'slide' || a === 'dive' || a === 'power' || a === 'shot' ? MOODS.effort : Math.hypot(p.vx, p.vz) > 7.4 ? MOODS.sprint : MOODS.none; }
 
   live(dt, alpha, ui) {
     const m = this.match, b = m.ball, W = this.w.ball;
@@ -171,6 +196,7 @@ export class MatchView {
       body.set(s.x, s.y, s.z, s.heading, body.anim.pose);
       this.blobs.set(i, s.x, s.z, 1.05 / (1 + s.y));
     });
+    const grip = b.held && this.bodies.get(b.held)?.anim.ballPos; if (grip) { this.ball.set(grip.x, grip.y, grip.z, { x: 0, y: 0, z: 0 }, dt); W.x = grip.x; W.y = grip.y; W.z = grip.z; }                       // the hands decide where a held ball is seen
     if (dt > 0) this.referee(dt, m, W);
     this.refB.set(this.refP.x, 0, this.refP.z, this.refP.heading || 0, this.refA.pose); this.blobs.set(22, this.refP.x, this.refP.z, 1.05); this.blobs.commit();
     if (dt > 0) this.record();

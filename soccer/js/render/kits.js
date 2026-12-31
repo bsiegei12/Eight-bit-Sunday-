@@ -1,7 +1,6 @@
-// kits.js - paints each player's texture sheet: shirt pattern, crest, number, name, shorts, socks, skin, face, hair.
+// kits.js - paints the clothes: one texture sheet per kit (shirt, shorts, socks, gloves) shared by the whole team, and a
+// small name-and-number sheet per player. Patterns are plain geometry in club colours; crests are original marks.
 import * as THREE from '../../vendor/three.module.min.js';
-import { ATLAS } from './rig.js';
-import { SKIN } from '../data/teams.js';
 import { hashString } from '../core/math.js';
 
 export const FONT = 'Archivo, "Arial Narrow", "Roboto Condensed", Arial, sans-serif';
@@ -11,19 +10,31 @@ export function shade(hex, k) {
   return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
 }
 
-/** Fill a rectangle with a club pattern. `body` = torso (front and back halves), otherwise a sleeve. */
+/** Fill a rectangle with a club pattern. `body` = torso (front or back), otherwise a sleeve. kit.c is an optional third colour. */
 export function paintPattern(g, kit, x, y, w, h, body = true) {
   g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
   g.fillStyle = kit.a; g.fillRect(x, y, w, h); g.fillStyle = kit.b;
-  const p = kit.pattern;
+  const p = kit.pattern, c = kit.c || kit.b;
   if (p === 'stripes') { const n = body ? 5 : 3, s = w / (n * 2); for (let i = 0; i < n; i++) g.fillRect(x + s * (i * 2 + 0.5), y, s, h); }
+  else if (p === 'thin') { const n = body ? 9 : 5, s = w / n; for (let i = 0; i < n; i++) g.fillRect(x + s * (i + 0.36), y, s * 0.28, h); }
+  else if (p === 'pin') { const n = body ? 13 : 7, s = w / n; for (let i = 0; i < n; i++) g.fillRect(x + s * (i + 0.45), y, Math.max(1, s * 0.09), h); }
   else if (p === 'hoops') { const n = body ? 4 : 2, s = h / (n * 2); for (let i = 0; i < n; i++) g.fillRect(x, y + s * (i * 2 + 0.9), w, s); }
-  else if (p === 'halves') { if (body) g.fillRect(x + w / 2, y, w / 2, h); }
+  else if (p === 'halves') { if (body) g.fillRect(x + w / 2, y, w / 2, h); else if (kit.side) g.fillRect(x, y, w, h); }
   else if (p === 'quarters') { if (body) { g.fillRect(x + w / 2, y, w / 2, h / 2); g.fillRect(x, y + h / 2, w / 2, h / 2); } }
   else if (p === 'sash') { if (body) { g.beginPath(); g.moveTo(x + w * 0.02, y + h * 0.08); g.lineTo(x + w * 0.27, y); g.lineTo(x + w * 0.98, y + h * 0.86); g.lineTo(x + w * 0.74, y + h); g.closePath(); g.fill(); } }
   else if (p === 'sleeves') { if (!body) g.fillRect(x, y, w, h); }
+  else if (p === 'band') { if (body) { g.fillStyle = c; g.fillRect(x, y + h * 0.29, w, h * 0.25); g.fillStyle = kit.b; g.fillRect(x, y + h * 0.31, w, h * 0.21); } }
+  else if (p === 'centre') { if (body) { g.fillStyle = c; g.fillRect(x + w * 0.35, y, w * 0.3, h); g.fillStyle = kit.b; g.fillRect(x + w * 0.38, y, w * 0.24, h); } }
+  else if (p === 'check') { const n = body ? 6 : 4, s = w / n; for (let i = 0; i < n; i++) for (let j = 0; j * s < h; j++) if ((i + j) & 1) g.fillRect(x + i * s, y + j * s, s + 0.5, s + 0.5); }
+  else if (p === 'cross') { if (body) { g.fillRect(x + w * 0.44, y, w * 0.12, h); g.fillRect(x, y + h * 0.3, w, h * 0.12); } }
+  else if (p === 'diagonal') { if (body) { g.beginPath(); g.moveTo(x + w, y); g.lineTo(x + w, y + h); g.lineTo(x, y + h); g.closePath(); g.fill(); } }
+  else if (p === 'yoke') { if (body) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h * 0.17); g.lineTo(x + w / 2, y + h * 0.27); g.lineTo(x, y + h * 0.17); g.closePath(); g.fill(); } else g.fillRect(x, y, w, h); }
+  else if (p === 'fade') { const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0.25, kit.a); q.addColorStop(1, kit.b); if (body) { g.fillStyle = q; g.fillRect(x, y, w, h); } }
   g.restore();
 }
+export const PATTERNS = ['plain', 'stripes', 'thin', 'pin', 'hoops', 'halves', 'quarters', 'sash', 'sleeves', 'band', 'centre', 'check', 'cross', 'diagonal', 'yoke', 'fade'];
+/** Patterns where numbers need an outline to be read. */
+const BUSY = new Set(['stripes', 'thin', 'hoops', 'halves', 'quarters', 'check', 'cross', 'diagonal', 'centre', 'band', 'sash', 'fade']);
 
 /** A simple original crest: shield in club colours with a letter mark. */
 export function paintCrest(g, team, cx, cy, s) {
@@ -44,88 +55,40 @@ export function paintCrest(g, team, cx, cy, s) {
   g.restore();
 }
 
-const label = (g, txt, x, y, px, col, max, edge) => {
-  g.font = `800 condensed ${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  if (edge) { g.lineWidth = px * 0.09; g.lineJoin = 'round'; g.strokeStyle = edge; g.strokeText(txt, x, y, max); }
-  g.fillStyle = col; g.fillText(txt, x, y, max);
-};
-
 const lum = h => { const n = parseInt(h.slice(1), 16); return ((n >> 16) & 255) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
 
-export function paintPlayer(canvas, { team, kit, data, gk = false, ref = false }) {
-  canvas.width = canvas.height = 512;
-  const g = canvas.getContext('2d'), look = data.look, skin = SKIN[look.skin];
-  const rect = (r, c) => { g.fillStyle = c; g.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]); };
-  g.fillStyle = skin; g.fillRect(0, 0, 512, 512);
-  // ---- shirt
-  const [tx, ty, tx1, ty1] = ATLAS.torso, half = (tx1 - tx) / 2, th = ty1 - ty;
-  paintPattern(g, kit, tx, ty, half, th); paintPattern(g, kit, tx + half, ty, half, th);
-  for (const r of [ATLAS.sleeveR, ATLAS.sleeveL]) { paintPattern(g, kit, r[0], r[1], r[2] - r[0], r[3] - r[1], false); g.fillStyle = kit.pattern === 'plain' || kit.pattern === 'sash' ? kit.b : kit.num; g.fillRect(r[0], r[3] - 7, r[2] - r[0], 7); }
-  g.fillStyle = kit.pattern === 'plain' ? kit.b : kit.num; g.fillRect(tx, ty, tx1 - tx, 9);                    // collar
-  // cloth shading: soft folds, darker under the arms
-  g.globalCompositeOperation = 'multiply';
-  for (const x of [0, 256, 512]) { const s = g.createLinearGradient(x - 40, 0, x + 40, 0); s.addColorStop(0, 'rgba(120,120,130,0)'); s.addColorStop(0.5, 'rgba(120,120,130,.45)'); s.addColorStop(1, 'rgba(120,120,130,0)'); g.fillStyle = s; g.fillRect(x - 40, 0, 80, th); }
-  let seed = hashString(data.id || 'x'); const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-  for (let i = 0; i < 26; i++) { const x = rnd() * 512, y = 40 + rnd() * 150, l = 24 + rnd() * 46; g.strokeStyle = `rgba(90,90,110,${0.05 + rnd() * 0.08})`; g.lineWidth = 3 + rnd() * 6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (rnd() - 0.5) * 24, y + l / 2, x + (rnd() - 0.5) * 30, y + l); g.stroke(); }
-  g.globalCompositeOperation = 'source-over';
-  if (!ref) {
-    const busy = ['stripes', 'hoops', 'halves', 'quarters'].includes(kit.pattern), edge = busy ? (lum(kit.num) > 128 ? '#15171c' : '#f6f4ee') : null;
-    label(g, String(data.number), tx + half * 1.5, ty + 104, 104, kit.num, 150, edge);
-    label(g, data.last.toUpperCase(), tx + half * 1.5, ty + 42, 25, kit.num, 170, edge);
-    label(g, String(data.number), tx + half * 0.5, ty + 122, 34, kit.num, 60, edge);
-    paintCrest(g, team, tx + half * 0.68, ty + 64, 12);
-  } else { g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(tx + half * 0.68 - 10, 58, 20, 3); }
-  // ---- shorts
-  for (const r of [ATLAS.pelvis, ATLAS.shortR, ATLAS.shortL]) rect(r, kit.shorts);
-  const trim = kit.shorts === kit.a ? kit.b : kit.a;
-  g.fillStyle = trim; for (const r of [ATLAS.shortR, ATLAS.shortL]) g.fillRect(r[0], r[3] - 5, r[2] - r[0], 5);
-  if (!ref) label(g, String(data.number), ATLAS.shortR[0] + 40, ATLAS.shortR[1] + 34, 22, lum(kit.shorts) > 128 ? '#15171c' : '#f6f4ee', 30);
-  g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgba(110,110,130,.25)'; g.fillRect(256, 200, 256, 14); for (const x of [256, 320, 384, 448]) g.fillRect(x, 240, 10, 60); g.globalCompositeOperation = 'source-over';
-  // ---- arms, hands
-  const long = look.sleeves === 'long' || gk;
-  for (const r of [ATLAS.armR, ATLAS.armL]) { rect(r, long ? (kit.pattern === 'sleeves' ? kit.b : kit.a) : skin); if (long) { g.fillStyle = kit.b; g.fillRect(r[0], r[3] - 8, r[2] - r[0], 8); } }
-  rect([382, 380, 512, 512], gk ? '#f2f3ee' : skin);
-  if (gk) { g.fillStyle = kit.b; g.fillRect(388, 384, 120, 26); g.fillStyle = kit.a; for (let i = 0; i < 5; i++) g.fillRect(392 + i * 24, 430, 12, 70); }
-  // ---- socks and boots
-  rect(ATLAS.sock, kit.socks); g.fillStyle = kit.socks === kit.a ? kit.b : kit.a; g.fillRect(ATLAS.sock[0], ATLAS.sock[1], 128, 6); g.fillRect(ATLAS.sock[0], ATLAS.sock[1] + 11, 128, 4);
-  rect(ATLAS.boot, look.boots); g.fillStyle = shade(look.boots, lum(look.boots) > 128 ? -0.35 : 0.35); g.fillRect(384, 326, 128, 6); g.fillRect(384, 342, 128, 3); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(384, 300, 128, 6);
-  // ---- hair
-  rect([256, 380, 382, 512], look.hairColor); for (let i = 0; i < 120; i++) { g.strokeStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},.08)`; g.lineWidth = 1.5; const x = 256 + rnd() * 126; g.beginPath(); g.moveTo(x, 380); g.lineTo(x + (rnd() - 0.5) * 12, 512); g.stroke(); }
-  if (look.hair === 7) { g.strokeStyle = skin; g.lineWidth = 2.5; for (let i = 0; i < 10; i++) { g.beginPath(); g.moveTo(262 + i * 12.5, 392); g.lineTo(262 + i * 12.5, 512); g.stroke(); } }
-  face(g, look, skin, rnd);
+/** Rectangles on the sheet as fractions: x0, y0, x1, y1. The same numbers are in tools/build_body.py. */
+export const SHEET = { torso: [0, 0, 1, .47], sleeveR: [0, .47, .25, .64], sleeveL: [.25, .47, .5, .64], shortR: [.5, .47, .75, .72], shortL: [.75, .47, 1, .72], foreR: [0, .64, .25, .80], foreL: [.25, .64, .5, .80], sock: [.5, .72, .75, .92], boot: [.75, .72, 1, .92], glove: [0, .80, .25, 1], collar: [.25, .80, .5, .86] };
+const mix = (a, b, k) => { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), x = p(a), y = p(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
+
+/** Paint a whole kit. o: { team (for the crest), gk, ref, size } */
+export function paintKit(kit, { team = null, gk = false, ref = false, size = 1024 } = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), S = size, R = n => { const [x0, y0, x1, y1] = SHEET[n]; return [x0 * S, y0 * S, (x1 - x0) * S, (y1 - y0) * S]; }, fill = (n, col) => { g.fillStyle = col; g.fillRect(...R(n)); }, band = (n, v0, v1, col) => { const [x, y, w, h] = R(n); g.fillStyle = col; g.fillRect(x, y + v0 * h, w, (v1 - v0) * h); }, post = (n, u0, u1, col, v0 = 0, v1 = 1) => { const [x, y, w, h] = R(n); g.fillStyle = col; g.fillRect(x + u0 * w, y + v0 * h, (u1 - u0) * w, (v1 - v0) * h); };
+  g.fillStyle = kit.a; g.fillRect(0, 0, S, S);
+  const trim = kit.trim || (kit.pattern === 'plain' || kit.pattern === 'sash' || kit.pattern === 'fade' ? kit.b : kit.num), [tx, ty, tw, th] = R('torso');
+  paintPattern(g, kit, tx, ty, tw / 2, th); paintPattern(g, kit, tx + tw / 2, ty, tw / 2, th);
+  // darker side panels and a hem stitch keep plain shirts from looking like paint
+  const dark = h => shade(h, -0.13); if (kit.pattern === 'plain' || kit.pattern === 'sleeves' || kit.pattern === 'sash') { g.globalAlpha = 0.55; for (const u of [0, 0.5, 1]) { g.fillStyle = dark(kit.a); g.fillRect(tx + tw * u - S * 0.017, ty + th * 0.28, S * 0.034, th * 0.72); } g.globalAlpha = 1; }
+  g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(tx, ty + th * 0.945, tw, S * 0.0016); g.fillStyle = trim; g.globalAlpha = 0.9; for (const u of [0.25, 0.75]) g.fillRect(tx + tw * u - 0, ty, 0, 0); g.globalAlpha = 1;
+  for (const [n, sd] of [['sleeveR', 0], ['sleeveL', 1]]) { paintPattern(g, { ...kit, side: sd }, ...R(n), false); band(n, 0.90, 1, trim); g.fillStyle = 'rgba(0,0,0,.12)'; const [x, y, w, h] = R(n); g.fillRect(x, y + h * 0.895, w, S * 0.0014); }
+  for (const [n, sd] of [['foreR', 0], ['foreL', 1]]) { paintPattern(g, { ...kit, side: sd, pattern: kit.pattern === 'sleeves' || kit.pattern === 'yoke' || kit.pattern === 'halves' ? kit.pattern : 'plain' }, ...R(n), false); band(n, 0.93, 1, trim); }
+  fill('collar', kit.collar || trim);
+  // shorts: a side stripe on the outer seams (u = 0 on the right leg, u = .5 on the left) and a hem line
+  const st = kit.shorts === kit.a ? trim === kit.shorts ? kit.num : trim : kit.a; for (const n of ['shortR', 'shortL']) { fill(n, kit.shorts); band(n, 0.955, 1, mix(kit.shorts, st, 0.85)); } post('shortR', 0, 0.035, st, 0.18); post('shortR', 0.965, 1, st, 0.18); post('shortL', 0.465, 0.535, st, 0.18);
+  const sk = kit.sockTrim || (kit.socks === kit.a ? (kit.b === kit.a ? kit.num : kit.b) : kit.a); fill('sock', kit.socks); band('sock', 0.03, 0.075, sk); band('sock', 0.10, 0.125, sk);
+  fill('boot', '#808080'); fill('glove', gk ? '#f4f5f0' : kit.a);
+  if (gk) { band('glove', 0, 0.22, kit.b); band('glove', 0.22, 0.27, kit.a); g.globalAlpha = 0.5; band('glove', 0.42, 0.7, kit.a); g.globalAlpha = 1; }
+  if (team && !ref) paintCrest(g, team, tx + tw * 0.332, ty + th * 0.30, S * 0.0165); else if (ref) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = S * 0.0015; for (const u of [0.17, 0.33]) g.strokeRect(tx + tw * u - S * 0.024, ty + th * 0.27, S * 0.048, S * 0.055); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-function face(g, look, skin, rnd) {
-  const [x0, y0, x1, y1] = ATLAS.head, W = x1 - x0, H = y1 - y0, cx = x0 + W / 2;
-  const px = az => cx + az / (Math.PI * 2) * W, py = el => y0 + (0.5 - el / Math.PI) * H;
-  g.fillStyle = skin; g.fillRect(x0, y0, W, H);
-  // warm and cool areas so the head is not one flat colour
-  const blob = (az, el, r, c) => { const s = g.createRadialGradient(px(az), py(el), 0, px(az), py(el), r); s.addColorStop(0, c); s.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = s; g.fillRect(px(az) - r, py(el) - r, r * 2, r * 2); };
-  const dark = shade(skin, -0.45).replace('rgb', 'rgba').replace(')', ',');
-  blob(-0.42, 0.02, 11, dark + '.55)'); blob(0.42, 0.02, 11, dark + '.55)');                    // eye sockets
-  blob(-0.5, -0.32, 13, 'rgba(200,70,50,.16)'); blob(0.5, -0.32, 13, 'rgba(200,70,50,.16)');
-  blob(0, -0.38, 7, dark + '.5)');                                                              // under the nose
-  g.fillStyle = dark + '.25)'; g.fillRect(x0, py(-0.98), W, H);                                   // under the jaw
-  // scalp shadow where hair starts
-  if (look.hair > 0 || true) { g.fillStyle = look.hairColor; g.globalAlpha = look.hair === 0 ? 0.12 : 0.85; g.beginPath(); g.rect(x0, y0, W, py(0.72) - y0); g.rect(x0, y0, px(-1.2) - x0, py(-0.2) - y0); g.rect(px(1.2), y0, x1 - px(1.2), py(-0.2) - y0); g.fill(); g.globalAlpha = 1; }
-  if (look.beard) {
-    g.fillStyle = look.hairColor; g.globalAlpha = [0, 0.28, 0.55, 0.85][look.beard];
-    g.beginPath(); g.moveTo(px(-1.25), py(0)); g.quadraticCurveTo(px(-1.05), py(-0.5), px(-0.5), py(-0.42)); g.lineTo(px(-0.22), py(-0.34)); g.lineTo(px(0.22), py(-0.34)); g.lineTo(px(0.5), py(-0.42)); g.quadraticCurveTo(px(1.05), py(-0.5), px(1.25), py(0)); g.lineTo(px(1.25), py(-1.1)); g.lineTo(px(-1.25), py(-1.1)); g.closePath(); g.fill(); g.globalAlpha = 1;
-  }
-  for (const s of [-1, 1]) {
-    const ex = px(s * 0.4), ey = py(0.03);
-    g.fillStyle = '#f3efe9'; g.beginPath(); g.ellipse(ex, ey, 5.2, 2.7, 0, 0, 7); g.fill();
-    g.fillStyle = '#2a1a12'; g.beginPath(); g.arc(ex - s * 0.3, ey, 2.4, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(20,10,5,.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(ex - 5.5, ey - 1.6); g.quadraticCurveTo(ex, ey - 4.2, ex + 5.5, ey - 1.6); g.stroke();
-    g.strokeStyle = look.hairColor; g.lineWidth = 3; g.beginPath(); g.moveTo(ex - s * 6.5, ey - 6); g.quadraticCurveTo(ex, ey - 9.5, ex + s * 7, ey - 6.5); g.stroke();
-  }
-  const mx = px(0), my = py(-0.56);
-  g.strokeStyle = shade(skin, -0.55); g.lineWidth = 1.8; g.beginPath(); g.moveTo(mx - 9, my); g.quadraticCurveTo(mx, my + 1.6, mx + 9, my); g.stroke();
-  g.fillStyle = 'rgba(150,50,45,.28)'; g.beginPath(); g.ellipse(mx, my + 1.5, 8, 3.2, 0, 0, 7); g.fill();
+/** The name and number of one player: red = figures, green = their outline. people.js draws it on the back, chest and shorts. */
+export function paintMarks(name, number, size = 256) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'), k = size / 256; g.fillStyle = '#000'; g.fillRect(0, 0, size, size); g.scale(k, k); g.globalCompositeOperation = 'lighter';
+  const n = String(number ?? ''), nm = String(name || '').toUpperCase(), put = (style, w) => { if (w) { g.strokeStyle = style; g.lineWidth = w; g.lineJoin = 'round'; } else g.fillStyle = style; };
+  const write = (t, y, px, max, w, col) => { g.font = `800 ${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; put(col, w); w ? g.strokeText(t, 128, y, max) : g.fillText(t, 128, y, max); };
+  const long = Math.min(36, 460 / Math.max(6, nm.length)); write(nm, 42, long, 236, 5, '#00ff00'); write(nm, 42, long, 236, 0, '#ff0000'); write(n, 236, 226, 236, 14, '#00ff00'); write(n, 236, 226, 236, 0, '#ff0000');
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
-
-export function playerMaterial(info, renderer) {
-  const c = document.createElement('canvas'); paintPlayer(c, info);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.82, metalness: 0 });
-}
+/** Colours for name and number on this kit. edge is null when none is needed. */
+export function markColors(kit) { const busy = BUSY.has(kit.pattern) || kit.outline; return { num: kit.num, edge: busy ? (kit.outline || (lum(kit.num) > 128 ? '#14161b' : '#f6f4ee')) : null, shorts: lum(kit.shorts) > 128 ? (lum(kit.a) < 110 ? kit.a : '#15171c') : '#f6f4ee' }; }
