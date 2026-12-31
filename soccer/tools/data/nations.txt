@@ -1,0 +1,162 @@
+# National teams: FIFA code | name | confederation | home kit | away kit | name pool | other names used by data sources
+ENG|England|UEFA|plain,w,db,db,w,db|plain,r,w,w,r,w|eng|
+SCO|Scotland|UEFA|plain,db,w,w,db,w|plain,cr,db,cr,cr,db|eng|
+WAL|Wales|UEFA|plain,r,w,r,r,w|plain,cr,g,cr,cr,g|eng|
+NIR|Northern Ireland|UEFA|plain,g,w,w,g,w|plain,w,g,w,w,g|irl|
+IRL|Republic of Ireland|UEFA|plain,g,w,w,g,w|plain,w,g,g,w,g|irl|Ireland
+FRA|France|UEFA|plain,rb,w,w,r,w|plain,w,rb,w,w,rb|fra|
+ESP|Spain|UEFA|plain,r,y,db,db,y|plain,cr,r,cr,cr,r|esp|
+GER|Germany|UEFA|plain,w,k,k,w,k|plain,db,sb,db,db,sb|ger|
+ITA|Italy|UEFA|plain,az,w,w,az,w|plain,w,az,az,w,az|ita|
+NED|Netherlands|UEFA|plain,o,k,k,o,k|plain,db,o,db,db,w|ned|Holland
+POR|Portugal|UEFA|plain,r,g,g,r,y|plain,w,tq,w,w,tq|por|
+BEL|Belgium|UEFA|plain,r,k,r,r,y|plain,sb,k,sb,sb,k|bel|
+CRO|Croatia|UEFA|check,r,w,w,b,b|check,db,b,db,db,w|cro|
+SUI|Switzerland|UEFA|plain,r,w,r,r,w|plain,w,r,w,w,r|sui|
+AUT|Austria|UEFA|plain,r,w,r,r,w|plain,w,k,w,w,k|ger|
+DEN|Denmark|UEFA|plain,r,w,w,r,w|plain,w,r,r,w,r|nor|
+SWE|Sweden|UEFA|plain,y,b,b,y,b|plain,db,y,db,db,y|nor|
+NOR|Norway|UEFA|plain,r,db,db,r,w|plain,w,db,w,w,db|nor|
+FIN|Finland|UEFA|plain,w,b,b,w,b|plain,b,w,b,b,w|nor|
+ISL|Iceland|UEFA|plain,b,r,b,b,w|plain,w,b,w,w,b|nor|
+POL|Poland|UEFA|plain,w,r,r,w,r|plain,r,w,r,r,w|pol|
+CZE|Czechia|UEFA|plain,r,w,r,b,w|plain,w,r,w,w,b|cze|Czech Republic
+SVK|Slovakia|UEFA|plain,b,w,b,b,w|plain,w,b,w,w,b|cze|
+HUN|Hungary|UEFA|plain,r,w,w,g,w|plain,w,g,w,w,g|hun|
+SRB|Serbia|UEFA|plain,r,w,b,w,w|plain,w,r,w,w,r|srb|
+UKR|Ukraine|UEFA|plain,y,b,b,y,b|plain,b,y,y,b,y|ukr|
+TUR|Türkiye|UEFA|plain,r,w,r,r,w|plain,w,r,w,w,r|tur|Turkey
+GRE|Greece|UEFA|plain,w,b,w,w,b|plain,b,w,b,b,w|gre|
+ROU|Romania|UEFA|plain,y,b,y,y,b|plain,r,y,r,r,y|rou|
+BUL|Bulgaria|UEFA|plain,w,g,g,r,g|plain,r,w,g,w,w|srb|
+SVN|Slovenia|UEFA|plain,w,b,w,w,b|plain,b,w,b,b,w|cro|
+BIH|Bosnia and Herzegovina|UEFA|plain,b,w,b,b,w|plain,w,b,w,w,b|cro|Bosnia & Herzegovina;Bosnia-Herzegovina
+MNE|Montenegro|UEFA|plain,r,gd,r,r,gd|plain,w,r,w,w,r|srb|
+MKD|North Macedonia|UEFA|plain,r,y,r,r,y|plain,w,r,w,w,r|srb|Macedonia
+ALB|Albania|UEFA|plain,r,k,k,r,k|plain,w,r,w,w,r|alb|
+KOS|Kosovo|UEFA|plain,b,y,b,b,y|plain,w,b,w,w,b|alb|KVX
+GEO|Georgia|UEFA|plain,w,r,w,w,r|plain,r,w,r,r,w|geo|
+ARM|Armenia|UEFA|plain,r,b,b,am,w|plain,w,r,w,w,r|geo|
+AZE|Azerbaijan|UEFA|plain,b,w,b,b,w|plain,w,b,w,w,b|tur|
+ISR|Israel|UEFA|plain,w,b,w,w,b|plain,b,w,b,b,w|isr|
+RUS|Russia|UEFA|plain,r,w,w,r,w|plain,w,r,b,w,b|ukr|
+BLR|Belarus|UEFA|plain,g,r,r,g,w|plain,w,r,w,w,r|ukr|
+KAZ|Kazakhstan|UEFA|plain,y,sb,y,y,b|plain,sb,y,sb,sb,y|ukr|
+LTU|Lithuania|UEFA|plain,y,g,g,y,g|plain,g,y,y,g,y|cze|
+LVA|Latvia|UEFA|plain,dr,w,dr,dr,w|plain,w,dr,w,w,dr|cze|
+EST|Estonia|UEFA|plain,b,w,k,w,w|plain,w,b,w,w,b|nor|
+LUX|Luxembourg|UEFA|plain,r,w,r,r,w|plain,w,sb,w,w,sb|sui|
+CYP|Cyprus|UEFA|plain,b,w,b,b,w|plain,w,b,w,w,b|gre|
+MLT|Malta|UEFA|plain,r,w,r,r,w|plain,w,r,w,w,r|ita|
+MDA|Moldova|UEFA|plain,b,y,b,b,y|plain,w,b,w,w,b|rou|
+FRO|Faroe Islands|UEFA|plain,w,b,b,w,b|plain,b,w,b,b,w|nor|
+AND|Andorra|UEFA|plain,r,b,r,r,w|plain,w,r,w,w,r|esp|
+LIE|Liechtenstein|UEFA|plain,b,r,r,b,w|plain,r,b,r,r,w|ger|
+GIB|Gibraltar|UEFA|plain,r,w,r,r,w|plain,w,r,w,w,r|eng|
+SMR|San Marino|UEFA|plain,sb,w,sb,sb,w|plain,w,sb,w,w,b|ita|
+ARG|Argentina|CONMEBOL|stripes,sb,w,k,w,k|plain,db,sb,db,db,w|arg|
+BRA|Brazil|CONMEBOL|plain,y,g,b,w,g|plain,b,y,w,b,w|bra|
+URU|Uruguay|CONMEBOL|plain,sb,k,k,k,k|plain,w,sb,w,w,k|arg|
+COL|Colombia|CONMEBOL|plain,y,db,db,r,db|plain,db,y,db,db,y|lat|
+ECU|Ecuador|CONMEBOL|plain,y,b,b,r,b|plain,db,y,db,db,y|lat|
+PAR|Paraguay|CONMEBOL|stripes,r,w,b,b,b|plain,db,r,db,db,w|lat|
+CHI|Chile|CONMEBOL|plain,r,b,b,w,w|plain,w,r,w,w,b|lat|
+PER|Peru|CONMEBOL|sash,w,r,w,w,r|sash,r,w,r,r,w|lat|
+VEN|Venezuela|CONMEBOL|plain,ga,w,ga,ga,w|plain,w,ga,w,w,ga|lat|
+BOL|Bolivia|CONMEBOL|plain,g,w,w,g,w|plain,w,g,w,w,g|lat|
+USA|United States|CONCACAF|hoops,w,r,db,w,db|plain,db,r,db,db,w|usa|USA
+MEX|Mexico|CONCACAF|plain,dg,w,w,r,w|plain,w,dg,w,w,dg|mex|
+CAN|Canada|CONCACAF|plain,r,w,r,r,w|plain,w,r,w,w,r|usa|
+CRC|Costa Rica|CONCACAF|plain,r,b,b,w,w|plain,w,r,w,w,b|lat|
+PAN|Panama|CONCACAF|plain,r,w,r,r,w|plain,w,r,w,w,r|lat|
+JAM|Jamaica|CONCACAF|plain,y,g,k,y,g|plain,g,y,g,g,y|car|
+HON|Honduras|CONCACAF|plain,w,b,w,w,b|plain,b,w,b,b,w|lat|
+SLV|El Salvador|CONCACAF|plain,b,w,b,b,w|plain,w,b,w,w,b|lat|
+GUA|Guatemala|CONCACAF|sash,w,b,w,w,b|plain,b,w,b,b,w|lat|
+HAI|Haiti|CONCACAF|plain,b,r,r,b,w|plain,r,w,b,r,w|hai|
+CUW|Curaçao|CONCACAF|plain,b,y,b,b,w|plain,w,b,w,w,b|ned|Curacao
+SUR|Suriname|CONCACAF|plain,w,g,g,w,g|plain,g,w,w,g,w|ned|
+TRI|Trinidad and Tobago|CONCACAF|plain,r,k,k,r,w|plain,w,r,w,w,k|car|
+CUB|Cuba|CONCACAF|plain,r,w,r,r,w|plain,w,b,w,w,b|lat|
+DOM|Dominican Republic|CONCACAF|plain,b,r,r,b,w|plain,w,b,w,w,b|lat|
+GLP|Guadeloupe|CONCACAF|plain,g,y,g,g,y|plain,w,g,w,w,g|hai|
+MTQ|Martinique|CONCACAF|plain,sb,w,sb,sb,w|plain,w,sb,w,w,b|hai|
+GUF|French Guiana|CONCACAF|plain,y,g,g,y,g|plain,g,y,g,g,y|hai|
+SKN|Saint Kitts and Nevis|CONCACAF|plain,g,r,g,g,y|plain,r,g,r,r,w|car|
+GRN|Grenada|CONCACAF|plain,y,g,g,y,r|plain,r,y,r,r,y|car|
+BER|Bermuda|CONCACAF|plain,r,w,r,r,w|plain,w,b,w,w,b|car|
+GUY|Guyana|CONCACAF|plain,y,g,g,y,g|plain,g,y,g,g,y|car|
+MSR|Montserrat|CONCACAF|plain,g,w,g,g,w|plain,w,g,w,w,g|car|
+ATG|Antigua and Barbuda|CONCACAF|plain,y,k,k,y,k|plain,k,y,k,k,y|car|
+MAR|Morocco|CAF|plain,r,g,g,r,w|plain,w,g,w,w,g|arb|
+SEN|Senegal|CAF|plain,w,g,w,w,g|plain,g,w,g,g,w|wfr|
+CIV|Ivory Coast|CAF|plain,o,w,o,o,w|plain,w,g,w,w,g|wfr|Côte d'Ivoire;Cote d'Ivoire
+NGA|Nigeria|CAF|plain,g,w,g,g,w|plain,w,g,w,w,g|nga|
+GHA|Ghana|CAF|plain,w,k,w,w,k|plain,y,r,y,y,k|gha|
+CMR|Cameroon|CAF|plain,g,r,r,y,y|plain,w,g,w,w,g|wfr|
+ALG|Algeria|CAF|plain,w,g,w,w,g|plain,g,w,g,g,w|arb|
+TUN|Tunisia|CAF|plain,r,w,w,r,w|plain,w,r,w,w,r|arb|
+EGY|Egypt|CAF|plain,r,w,k,k,w|plain,w,k,w,w,k|arb|
+MLI|Mali|CAF|plain,y,g,g,r,g|plain,w,g,w,w,g|wfr|
+BFA|Burkina Faso|CAF|plain,g,r,r,y,w|plain,r,w,r,r,w|wfr|
+COD|DR Congo|CAF|plain,sb,r,sb,sb,y|plain,w,sb,w,w,b|cgo|Congo DR
+CGO|Congo|CAF|plain,r,y,r,r,y|plain,y,r,y,y,r|cgo|Republic of the Congo
+RSA|South Africa|CAF|plain,y,g,g,y,g|plain,g,y,w,g,y|rsa|
+CPV|Cape Verde|CAF|plain,b,w,b,b,w|plain,w,b,w,w,b|por|Cabo Verde
+GUI|Guinea|CAF|plain,r,y,y,g,y|plain,w,r,w,w,g|wfr|
+GNB|Guinea-Bissau|CAF|plain,r,g,g,r,y|plain,g,r,g,g,w|por|
+GAB|Gabon|CAF|plain,y,b,b,g,b|plain,b,y,b,b,y|cgo|
+ANG|Angola|CAF|plain,r,k,k,r,y|plain,w,k,w,w,k|por|
+ZAM|Zambia|CAF|plain,g,o,g,g,w|plain,o,g,o,o,w|rsa|
+ZIM|Zimbabwe|CAF|plain,y,g,g,y,g|plain,g,y,y,g,y|rsa|
+KEN|Kenya|CAF|plain,r,k,r,k,w|plain,w,g,w,w,g|eaf|
+UGA|Uganda|CAF|plain,r,k,k,r,y|plain,w,r,w,w,k|eaf|
+TAN|Tanzania|CAF|plain,b,y,k,b,y|plain,w,b,w,w,b|eaf|
+GAM|Gambia|CAF|plain,r,b,r,r,w|plain,w,r,w,w,b|wfr|The Gambia
+SLE|Sierra Leone|CAF|plain,g,w,w,b,w|plain,b,w,b,b,w|wfr|
+LBR|Liberia|CAF|plain,r,w,r,r,w|plain,w,r,w,w,b|wfr|
+TOG|Togo|CAF|plain,y,g,g,y,g|plain,w,g,w,w,g|wfr|
+BEN|Benin|CAF|plain,y,g,y,y,g|plain,g,y,g,g,y|wfr|
+MTN|Mauritania|CAF|plain,g,y,g,g,y|plain,w,g,w,w,g|arb|
+MOZ|Mozambique|CAF|plain,r,k,k,r,w|plain,w,r,w,w,k|por|
+MAD|Madagascar|CAF|plain,w,r,g,w,g|plain,r,w,r,r,w|cgo|
+COM|Comoros|CAF|plain,g,w,g,g,w|plain,w,g,w,w,g|arb|
+NAM|Namibia|CAF|plain,r,b,r,r,w|plain,b,r,b,b,w|rsa|
+EQG|Equatorial Guinea|CAF|plain,r,w,r,r,w|plain,w,r,w,w,b|lat|
+CTA|Central African Republic|CAF|plain,b,w,w,y,w|plain,w,b,b,w,b|cgo|
+CHA|Chad|CAF|plain,b,y,y,r,y|plain,y,b,y,y,b|cgo|
+RWA|Rwanda|CAF|plain,y,b,b,y,b|plain,b,y,b,b,y|cgo|
+BDI|Burundi|CAF|plain,r,g,g,r,w|plain,w,r,w,w,g|cgo|
+SDN|Sudan|CAF|plain,r,w,w,k,w|plain,w,g,w,w,g|arb|
+LBY|Libya|CAF|plain,r,k,k,r,w|plain,w,g,w,w,g|arb|
+JPN|Japan|AFC|plain,db,w,w,db,w|plain,w,db,w,w,db|jpn|
+KOR|South Korea|AFC|plain,r,k,k,r,w|plain,w,k,w,w,k|kor|Korea Republic
+PRK|North Korea|AFC|plain,r,w,r,r,w|plain,w,r,w,w,r|kor|Korea DPR
+AUS|Australia|AFC|plain,y,g,g,w,g|plain,db,y,db,db,y|eng|
+IRN|Iran|AFC|plain,w,r,w,w,r|plain,r,w,r,r,w|irn|IR Iran
+KSA|Saudi Arabia|AFC|plain,g,w,w,g,w|plain,w,g,g,w,g|arb|
+QAT|Qatar|AFC|plain,ga,w,ga,ga,w|plain,w,ga,w,w,ga|arb|
+IRQ|Iraq|AFC|plain,g,w,g,g,w|plain,w,g,w,w,g|arb|
+JOR|Jordan|AFC|plain,w,r,w,w,r|plain,r,w,r,r,w|arb|
+UZB|Uzbekistan|AFC|plain,w,b,w,w,b|plain,b,w,b,b,w|uzb|
+UAE|United Arab Emirates|AFC|plain,w,r,w,w,r|plain,r,w,r,r,w|arb|
+OMA|Oman|AFC|plain,r,w,r,r,w|plain,w,r,w,w,r|arb|
+BHR|Bahrain|AFC|plain,r,w,r,r,w|plain,w,r,w,w,r|arb|
+KUW|Kuwait|AFC|plain,b,w,w,b,w|plain,w,b,w,w,b|arb|
+SYR|Syria|AFC|plain,r,w,r,r,w|plain,w,r,w,w,g|arb|
+LBN|Lebanon|AFC|plain,r,w,r,r,w|plain,w,r,w,w,r|arb|
+PLE|Palestine|AFC|plain,r,g,r,r,w|plain,w,r,w,w,g|arb|
+CHN|China|AFC|plain,r,y,r,r,y|plain,w,r,w,w,r|chn|China PR
+IDN|Indonesia|AFC|plain,r,w,r,r,w|plain,w,g,w,w,g|idn|
+THA|Thailand|AFC|plain,db,r,db,db,w|plain,r,db,r,r,w|idn|
+VIE|Vietnam|AFC|plain,r,y,r,r,y|plain,w,r,w,w,r|chn|
+IND|India|AFC|plain,b,o,b,b,w|plain,w,b,w,w,b|idn|
+PHI|Philippines|AFC|plain,b,w,b,b,w|plain,w,b,w,w,b|lat|
+MAS|Malaysia|AFC|stripes,y,k,k,y,k|plain,b,w,b,b,w|idn|
+TJK|Tajikistan|AFC|plain,r,g,r,r,w|plain,w,r,w,w,g|uzb|
+KGZ|Kyrgyzstan|AFC|plain,r,y,r,r,y|plain,w,r,w,w,r|uzb|
+TKM|Turkmenistan|AFC|plain,g,w,g,g,w|plain,w,g,w,w,g|uzb|
+NZL|New Zealand|OFC|plain,w,k,w,w,k|plain,k,w,k,k,w|eng|
+FIJ|Fiji|OFC|plain,w,k,k,w,k|plain,k,w,w,k,w|car|
+NCL|New Caledonia|OFC|plain,r,gy,r,r,w|plain,w,r,w,w,r|hai|
+SOL|Solomon Islands|OFC|plain,g,y,b,w,y|plain,b,y,b,b,w|car|

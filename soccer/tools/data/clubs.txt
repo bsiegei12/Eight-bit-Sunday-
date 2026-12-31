@@ -1,0 +1,273 @@
+# Real clubs: id | name | short name | code | home kit | away kit | playing style | other names used by data sources (;)
+# kit: pattern,shirt,second colour,shorts,socks,number. Colours are traditional club colours, drawn from memory as an approximation, without badges or sponsors.
+# palette: r red  dr dark red  cl claret  ga garnet  b blue  rb royal  db navy  sb sky  az azure  w white  k black  y yellow  am amber  gd gold  o orange  g green  dg dark green  lg lime  p purple  pk pink  gy grey  cr cream  tq turquoise
+[eng1]
+arsenal|Arsenal|Arsenal|ARS|sleeves,r,w,w,r,w|plain,db,y,db,db,y|possession|Arsenal FC
+aston-villa|Aston Villa|Aston Villa|AVL|sleeves,cl,sb,w,sb,w|plain,w,cl,k,w,cl|balanced|
+bournemouth|AFC Bournemouth|Bournemouth|BOU|stripes,r,k,k,k,w|plain,w,r,w,w,k|press|Bournemouth
+brentford|Brentford|Brentford|BRE|stripes,r,w,k,k,k|plain,sb,db,db,sb,db|direct|
+brighton|Brighton & Hove Albion|Brighton|BHA|stripes,rb,w,rb,w,w|plain,y,rb,rb,y,rb|possession|Brighton and Hove Albion
+chelsea|Chelsea|Chelsea|CHE|plain,rb,w,rb,w,w|plain,cr,k,cr,cr,k|possession|
+coventry|Coventry City|Coventry|COV|plain,sb,w,sb,sb,db|plain,k,sb,k,k,sb|press|
+crystal-palace|Crystal Palace|Crystal Palace|CRY|stripes,rb,r,rb,rb,w|sash,w,rb,w,w,rb|counter|
+everton|Everton|Everton|EVE|plain,rb,w,w,w,w|plain,cr,db,db,cr,db|balanced|
+fulham|Fulham|Fulham|FUL|plain,w,k,k,w,k|plain,r,k,k,r,w|possession|
+hull|Hull City|Hull City|HUL|stripes,am,k,k,am,k|plain,w,k,w,w,k|counter|Hull City AFC
+ipswich|Ipswich Town|Ipswich|IPS|sleeves,rb,w,w,rb,w|plain,k,o,k,k,o|press|
+leeds|Leeds United|Leeds|LEE|plain,w,rb,w,w,rb|plain,rb,y,rb,rb,y|press|
+liverpool|Liverpool|Liverpool|LIV|plain,r,w,r,r,w|plain,cr,k,k,cr,r|press|
+man-city|Manchester City|Man City|MCI|plain,sb,w,w,sb,db|plain,k,lg,k,k,lg|possession|
+man-united|Manchester United|Man United|MUN|plain,r,w,w,k,w|plain,w,k,k,w,k|counter|Manchester Utd
+newcastle|Newcastle United|Newcastle|NEW|stripes,k,w,k,k,w|plain,dg,w,dg,dg,w|press|
+nottm-forest|Nottingham Forest|Nottm Forest|NFO|plain,r,w,w,r,w|plain,w,r,k,w,r|counter|
+sunderland|Sunderland|Sunderland|SUN|stripes,r,w,k,k,k|plain,db,w,db,db,w|balanced|Sunderland AFC
+tottenham|Tottenham Hotspur|Tottenham|TOT|plain,w,db,db,w,db|plain,k,w,k,k,w|press|Spurs
+[eng2]
+birmingham|Birmingham City|Birmingham|BIR|plain,rb,w,w,rb,w|plain,w,r,r,w,rb|possession|
+blackburn|Blackburn Rovers|Blackburn|BLB|halves,rb,w,w,rb,k|plain,r,k,k,r,w|balanced|
+bolton|Bolton Wanderers|Bolton|BOL|plain,w,db,db,w,db|plain,db,r,db,db,w|possession|
+bristol-city|Bristol City|Bristol City|BRC|plain,r,w,w,r,w|plain,w,k,k,w,k|press|
+burnley|Burnley|Burnley|BUR|sleeves,cl,sb,w,cl,w|plain,sb,cl,sb,sb,cl|balanced|
+cardiff|Cardiff City|Cardiff|CAR|plain,rb,w,rb,rb,w|plain,w,k,w,w,k|possession|
+charlton|Charlton Athletic|Charlton|CHA|plain,r,w,w,r,w|plain,k,w,k,k,w|direct|
+derby|Derby County|Derby|DER|plain,w,k,k,w,k|plain,k,w,k,k,w|direct|
+lincoln|Lincoln City|Lincoln|LIN|stripes,r,w,k,r,k|plain,lg,k,k,lg,k|direct|
+middlesbrough|Middlesbrough|Middlesbrough|MID|band,r,w,r,r,w|plain,db,w,db,db,w|possession|
+millwall|Millwall|Millwall|MIL|plain,db,w,w,db,w|plain,w,db,db,w,db|direct|
+norwich|Norwich City|Norwich|NOR|plain,y,g,g,y,g|plain,dg,y,dg,dg,y|possession|
+portsmouth|Portsmouth|Portsmouth|POR|plain,rb,w,w,r,w|plain,w,gd,w,w,k|direct|
+preston|Preston North End|Preston|PNE|plain,w,db,db,w,db|plain,y,db,db,y,db|balanced|
+qpr|Queens Park Rangers|QPR|QPR|hoops,rb,w,w,w,r|plain,r,k,k,r,w|balanced|
+sheff-united|Sheffield United|Sheff United|SHU|stripes,r,w,k,k,k|plain,w,k,w,w,k|direct|Sheffield Utd
+southampton|Southampton|Southampton|SOU|stripes,r,w,k,r,k|plain,y,rb,rb,y,rb|possession|
+stoke|Stoke City|Stoke|STK|stripes,r,w,w,r,k|plain,k,gd,k,k,gd|balanced|
+swansea|Swansea City|Swansea|SWA|plain,w,k,w,w,k|plain,k,lg,k,k,lg|possession|Swansea City AFC
+watford|Watford|Watford|WAT|stripes,y,k,k,y,k|plain,w,k,w,w,k|counter|
+west-brom|West Bromwich Albion|West Brom|WBA|stripes,db,w,w,db,r|plain,y,g,g,y,g|balanced|
+west-ham|West Ham United|West Ham|WHU|sleeves,cl,sb,w,w,w|plain,k,sb,k,k,sb|balanced|
+wolves|Wolverhampton Wanderers|Wolves|WOL|plain,am,k,k,am,k|plain,w,k,w,w,k|counter|
+wrexham|Wrexham|Wrexham|WRE|plain,r,w,w,r,w|plain,k,gd,k,k,gd|direct|Wrexham AFC
+[esp1]
+athletic|Athletic Club|Athletic Club|ATH|stripes,r,w,k,k,k|plain,db,w,db,db,w|press|Athletic Bilbao;Athletic Club de Bilbao
+osasuna|CA Osasuna|Osasuna|OSA|plain,r,db,db,r,w|plain,k,r,k,k,r|direct|Osasuna
+atletico|Atlético Madrid|Atlético|ATM|stripes,r,w,b,r,b|plain,db,r,db,db,w|counter|Club Atlético de Madrid;Atletico de Madrid
+alaves|Deportivo Alavés|Alavés|ALA|stripes,rb,w,rb,rb,k|plain,k,rb,k,k,w|counter|Alaves
+elche|Elche CF|Elche|ELC|band,w,dg,w,w,dg|plain,dg,w,dg,dg,w|possession|
+barcelona|FC Barcelona|Barcelona|BAR|stripes,rb,ga,rb,rb,y|plain,y,rb,y,y,rb|possession|
+getafe|Getafe CF|Getafe|GET|plain,rb,w,rb,rb,w|plain,r,w,r,r,w|direct|
+levante|Levante UD|Levante|LEV|stripes,rb,ga,rb,rb,y|plain,w,k,w,w,k|counter|
+malaga|Málaga CF|Málaga|MLG|stripes,sb,w,sb,sb,db|plain,db,sb,db,db,w|balanced|
+celta|Celta Vigo|Celta|CEL|plain,sb,w,w,sb,k|plain,k,r,k,k,w|possession|RC Celta de Vigo;RC Celta;Celta de Vigo
+deportivo|Deportivo La Coruña|Deportivo|DEP|stripes,rb,w,rb,rb,k|plain,k,w,k,k,w|possession|RC Deportivo La Coruña;Deportivo de La Coruña
+espanyol|RCD Espanyol|Espanyol|ESP|stripes,rb,w,rb,rb,k|plain,r,k,r,r,w|direct|RCD Espanyol de Barcelona;Espanyol
+rayo|Rayo Vallecano|Rayo|RAY|sash,w,r,w,w,k|sash,k,r,k,k,w|press|Rayo Vallecano de Madrid
+betis|Real Betis|Betis|BET|stripes,g,w,w,g,k|plain,k,lg,k,k,lg|possession|Real Betis Balompié
+real-madrid|Real Madrid|Real Madrid|RMA|plain,w,gd,w,w,db|plain,db,w,db,db,w|counter|Real Madrid CF
+racing|Racing Santander|Racing|RAC|plain,w,k,k,w,g|plain,g,w,g,g,w|possession|Real Racing Club de Santander;Real Racing Club
+real-sociedad|Real Sociedad|Real Sociedad|RSO|stripes,rb,w,w,rb,k|plain,k,gd,k,k,gd|press|Real Sociedad de Fútbol
+sevilla|Sevilla FC|Sevilla|SEV|plain,w,r,w,k,r|plain,r,w,r,r,w|balanced|
+valencia|Valencia CF|Valencia|VAL|plain,w,k,k,w,k|plain,o,k,o,o,k|counter|
+villarreal|Villarreal CF|Villarreal|VIL|plain,y,db,y,y,db|plain,db,y,db,db,y|counter|
+[ger1]
+koln|1. FC Köln|Köln|KOE|plain,w,r,w,w,r|plain,r,w,r,r,w|press|1 FC Koln;FC Cologne
+union-berlin|Union Berlin|Union Berlin|FCU|plain,r,w,w,r,w|plain,w,r,w,w,r|direct|1. FC Union Berlin
+mainz|Mainz 05|Mainz|M05|plain,r,w,w,r,w|plain,w,r,r,w,r|press|1. FSV Mainz 05
+leverkusen|Bayer Leverkusen|Leverkusen|B04|plain,r,k,k,r,w|plain,k,r,k,k,w|possession|Bayer 04 Leverkusen
+dortmund|Borussia Dortmund|Dortmund|BVB|plain,y,k,k,y,k|plain,k,y,k,k,y|press|
+gladbach|Borussia Mönchengladbach|Gladbach|BMG|plain,w,g,w,w,k|plain,dg,w,dg,dg,w|counter|
+frankfurt|Eintracht Frankfurt|Frankfurt|SGE|stripes,k,r,k,k,w|plain,w,k,w,w,k|press|
+augsburg|FC Augsburg|Augsburg|FCA|plain,w,r,w,w,g|plain,dg,r,dg,dg,w|direct|
+bayern|Bayern München|Bayern|FCB|plain,r,w,r,r,w|plain,w,r,w,w,r|possession|FC Bayern München;Bayern Munich;FC Bayern Munich
+schalke|Schalke 04|Schalke|S04|plain,rb,w,w,rb,w|plain,w,rb,rb,w,rb|press|FC Schalke 04
+hamburg|Hamburger SV|Hamburg|HSV|plain,w,b,r,b,b|plain,b,w,b,b,w|possession|
+leipzig|RB Leipzig|Leipzig|RBL|plain,w,r,r,w,r|plain,db,r,db,db,w|press|
+freiburg|SC Freiburg|Freiburg|SCF|plain,r,k,k,r,w|plain,w,k,w,w,k|balanced|
+paderborn|SC Paderborn|Paderborn|SCP|plain,rb,k,k,rb,w|plain,w,rb,w,w,rb|possession|SC Paderborn 07
+elversberg|SV Elversberg|Elversberg|ELV|plain,k,w,k,k,w|plain,w,k,w,w,k|possession|SV 07 Elversberg
+bremen|Werder Bremen|Bremen|SVW|plain,g,w,w,g,w|plain,w,g,g,w,g|press|SV Werder Bremen
+hoffenheim|TSG Hoffenheim|Hoffenheim|TSG|plain,rb,w,rb,rb,w|plain,w,rb,w,w,rb|press|TSG 1899 Hoffenheim;1899 Hoffenheim
+stuttgart|VfB Stuttgart|Stuttgart|VFB|band,w,r,w,w,k|plain,r,w,r,r,w|possession|
+[ita1]
+milan|AC Milan|Milan|MIL|stripes,r,k,w,k,w|plain,w,r,w,w,k|balanced|
+monza|AC Monza|Monza|MON|centre,r,w,r,r,w|plain,w,r,w,w,r|possession|
+fiorentina|Fiorentina|Fiorentina|FIO|plain,p,w,p,p,w|plain,w,p,w,w,p|balanced|ACF Fiorentina
+roma|AS Roma|Roma|ROM|plain,dr,am,dr,dr,am|plain,w,dr,w,w,dr|press|
+atalanta|Atalanta|Atalanta|ATA|stripes,rb,k,k,k,w|plain,w,rb,w,w,rb|press|Atalanta BC
+bologna|Bologna|Bologna|BOL|stripes,ga,db,w,db,w|plain,w,db,w,w,db|press|Bologna FC 1909
+cagliari|Cagliari|Cagliari|CAG|halves,r,db,db,db,w|plain,w,r,w,w,db|counter|Cagliari Calcio
+como|Como|Como|COM|plain,rb,w,rb,rb,w|plain,w,rb,w,w,rb|possession|Como 1907
+inter|Inter|Inter|INT|stripes,rb,k,k,k,w|plain,w,rb,w,w,db|balanced|FC Internazionale Milano;Inter Milan;Internazionale
+frosinone|Frosinone|Frosinone|FRO|plain,y,rb,rb,y,rb|plain,w,rb,w,w,rb|possession|Frosinone Calcio
+genoa|Genoa|Genoa|GEN|halves,ga,db,db,db,w|plain,w,db,w,w,ga|direct|Genoa CFC
+juventus|Juventus|Juventus|JUV|stripes,w,k,w,w,gd|plain,k,pk,k,k,pk|balanced|Juventus FC
+parma|Parma|Parma|PAR|cross,w,k,w,w,k|plain,y,rb,rb,y,rb|counter|Parma Calcio 1913;Parma Calcio
+lazio|Lazio|Lazio|LAZ|plain,sb,w,w,sb,db|plain,db,sb,db,db,w|counter|SS Lazio
+napoli|Napoli|Napoli|NAP|plain,az,w,w,az,w|plain,w,az,w,w,az|possession|SSC Napoli
+torino|Torino|Torino|TOR|plain,ga,w,w,ga,w|plain,w,ga,ga,w,ga|direct|Torino FC
+lecce|Lecce|Lecce|LEC|stripes,y,r,b,y,b|plain,w,b,w,w,b|direct|US Lecce
+sassuolo|Sassuolo|Sassuolo|SAS|stripes,g,k,k,g,w|plain,w,g,w,w,k|possession|US Sassuolo Calcio
+udinese|Udinese|Udinese|UDI|stripes,k,w,k,k,y|plain,y,k,y,y,k|direct|Udinese Calcio
+venezia|Venezia|Venezia|VEN|plain,k,o,k,k,o|plain,w,k,w,w,o|possession|Venezia FC
+[fra1]
+auxerre|AJ Auxerre|Auxerre|AUX|cross,w,b,w,w,b|plain,b,w,b,b,w|counter|
+monaco|AS Monaco|Monaco|MON|diagonal,r,w,r,r,k|plain,k,gd,k,k,gd|press|AS Monaco FC
+angers|Angers SCO|Angers|ANG|stripes,k,w,k,k,gd|plain,w,k,w,w,k|direct|
+troyes|Troyes|Troyes|TRO|plain,rb,w,rb,rb,w|plain,w,rb,w,w,rb|possession|ES Troyes AC;ESTAC Troyes
+lorient|FC Lorient|Lorient|LOR|plain,o,k,k,o,k|plain,k,o,k,k,o|possession|
+le-havre|Le Havre AC|Le Havre|HAC|halves,sb,db,db,sb,w|plain,w,db,w,w,db|direct|
+le-mans|Le Mans FC|Le Mans|LEM|stripes,r,y,r,r,k|plain,w,r,w,w,r|balanced|
+lille|Lille OSC|Lille|LIL|plain,r,db,db,r,w|plain,w,db,w,w,r|possession|LOSC Lille
+nice|OGC Nice|Nice|NIC|stripes,r,k,k,k,w|plain,w,r,w,w,k|counter|
+lyon|Olympique Lyonnais|Lyon|OL|centre,w,b,w,w,r|plain,db,r,db,db,w|possession|Lyon
+marseille|Olympique de Marseille|Marseille|OM|plain,w,az,w,w,az|plain,db,az,db,db,az|press|Marseille
+paris-fc|Paris FC|Paris FC|PFC|plain,db,sb,db,db,w|plain,w,db,w,w,db|possession|
+psg|Paris Saint-Germain|Paris SG|PSG|centre,db,r,db,db,w|plain,w,db,w,w,db|possession|Paris Saint-Germain FC;Paris Saint Germain
+strasbourg|RC Strasbourg|Strasbourg|RCS|plain,az,w,w,az,w|plain,w,az,w,w,az|possession|RC Strasbourg Alsace
+lens|RC Lens|Lens|RCL|stripes,y,r,k,r,k|plain,k,y,k,k,y|press|Racing Club de Lens
+brest|Stade Brestois 29|Brest|SB29|plain,r,w,w,r,w|plain,w,r,r,w,r|press|Stade Brestois;Brest
+rennes|Stade Rennais|Rennes|REN|sleeves,r,k,k,r,w|plain,w,k,w,w,r|possession|Stade Rennais FC 1901;Stade Rennais FC;Rennes
+toulouse|Toulouse FC|Toulouse|TFC|plain,p,w,p,p,w|plain,w,p,w,w,p|press|
+[ned1]
+ado|ADO Den Haag|ADO|ADO|stripes,g,y,w,g,k|plain,k,y,k,k,y|direct|
+ajax|Ajax|Ajax|AJA|centre,w,r,w,w,k|plain,db,sb,db,db,w|possession|AFC Ajax
+az|AZ Alkmaar|AZ|AZ|plain,r,w,w,w,w|plain,w,r,w,w,k|possession|AZ
+groningen|FC Groningen|Groningen|GRO|centre,w,g,w,w,k|plain,k,g,k,k,w|balanced|
+twente|FC Twente|Twente|TWE|plain,r,w,r,r,w|plain,k,r,k,k,w|press|FC Twente '65
+utrecht|FC Utrecht|Utrecht|UTR|sash,r,w,w,r,w|plain,sb,k,sb,sb,k|press|
+feyenoord|Feyenoord|Feyenoord|FEY|halves,r,w,k,k,k|plain,k,gd,k,k,gd|press|Feyenoord Rotterdam
+fortuna|Fortuna Sittard|Fortuna|FOR|plain,y,g,g,y,g|plain,dg,y,dg,dg,y|counter|
+go-ahead|Go Ahead Eagles|Go Ahead|GAE|stripes,r,y,y,r,k|plain,w,r,w,w,r|press|
+nec|NEC Nijmegen|NEC|NEC|band,r,g,k,r,w|plain,k,r,k,k,w|possession|NEC
+pec|PEC Zwolle|Zwolle|PEC|plain,b,w,w,b,w|plain,w,b,w,w,b|direct|
+psv|PSV Eindhoven|PSV|PSV|stripes,r,w,k,w,k|plain,k,r,k,k,r|possession|PSV
+excelsior|Excelsior|Excelsior|EXC|stripes,r,k,k,k,w|plain,w,k,w,w,k|counter|SBV Excelsior
+cambuur|SC Cambuur|Cambuur|CAM|plain,y,b,b,y,b|plain,b,y,b,b,y|direct|SC Cambuur-Leeuwarden
+heerenveen|SC Heerenveen|Heerenveen|HEE|stripes,b,w,w,b,r|plain,w,b,w,w,b|possession|
+sparta|Sparta Rotterdam|Sparta|SPA|stripes,r,w,k,k,k|plain,k,w,k,k,w|direct|
+telstar|Telstar|Telstar|TEL|plain,w,b,w,w,b|plain,b,w,b,b,w|possession|Telstar 1963;SC Telstar
+willem-ii|Willem II|Willem II|WIL|stripes,r,w,b,b,b|plain,db,w,db,db,w|counter|Willem II Tilburg
+[por1]
+viseu|Académico de Viseu|Viseu|ACV|plain,k,w,k,k,w|plain,w,k,w,w,k|balanced|Académico de Viseu FC;Academico Viseu
+nacional|CD Nacional|Nacional|NAC|stripes,k,w,k,k,y|plain,w,k,w,w,k|counter|
+santa-clara|Santa Clara|Santa Clara|STC|plain,r,w,r,r,w|plain,w,r,w,w,r|counter|CD Santa Clara
+estrela|Estrela da Amadora|E. Amadora|EST|stripes,g,r,w,g,w|plain,w,g,w,w,r|direct|CF Estrela da Amadora;Estrela Amadora
+maritimo|Marítimo|Marítimo|MAR|stripes,g,r,g,g,w|plain,w,g,w,w,r|direct|CS Marítimo
+casa-pia|Casa Pia|Casa Pia|CPA|plain,k,w,k,k,w|plain,w,k,w,w,k|counter|Casa Pia AC
+alverca|Alverca|Alverca|ALV|plain,r,b,b,r,w|plain,w,b,w,w,b|counter|FC Alverca
+arouca|Arouca|Arouca|ARO|plain,y,b,b,y,b|plain,b,y,b,b,y|possession|FC Arouca
+famalicao|Famalicão|Famalicão|FAM|plain,w,b,w,w,b|plain,b,w,b,b,w|possession|FC Famalicão
+porto|FC Porto|Porto|FCP|stripes,rb,w,rb,rb,k|plain,o,db,db,o,db|press|
+estoril|Estoril Praia|Estoril|EST|plain,y,b,b,y,b|plain,db,y,db,db,y|possession|GD Estoril Praia;Estoril
+gil-vicente|Gil Vicente|Gil Vicente|GIL|plain,r,b,b,r,w|plain,w,b,w,w,r|possession|Gil Vicente FC
+moreirense|Moreirense|Moreirense|MOR|check,g,w,w,g,k|plain,k,g,k,k,w|direct|Moreirense FC
+rio-ave|Rio Ave|Rio Ave|RAV|stripes,g,w,w,g,k|plain,k,g,k,k,w|direct|Rio Ave FC
+benfica|Benfica|Benfica|SLB|plain,r,w,w,r,w|plain,k,r,k,k,w|possession|Sport Lisboa e Benfica;SL Benfica
+braga|SC Braga|Braga|SCB|sleeves,r,w,w,r,w|plain,k,r,k,k,w|possession|Sporting Clube de Braga;Sporting Braga
+sporting|Sporting CP|Sporting|SCP|hoops,g,w,k,g,k|plain,k,g,k,k,g|possession|Sporting Clube de Portugal;Sporting Lisbon
+vitoria-sc|Vitória SC|Vitória SC|VSC|plain,w,k,w,w,k|plain,k,w,k,k,w|press|Vitória Guimarães;Vitória S.C.;Vitoria de Guimaraes
+[sco1]
+aberdeen|Aberdeen|Aberdeen|ABE|plain,r,w,r,r,w|plain,w,r,w,w,r|balanced|Aberdeen FC
+celtic|Celtic|Celtic|CEL|hoops,g,w,w,w,k|plain,dg,y,dg,dg,y|possession|Celtic FC
+dundee|Dundee|Dundee|DUN|plain,db,w,w,db,w|plain,w,r,w,w,db|direct|Dundee FC
+dundee-united|Dundee United|Dundee Utd|DUU|plain,o,k,k,o,k|plain,k,o,k,k,o|direct|
+falkirk|Falkirk|Falkirk|FAL|plain,db,w,w,db,w|plain,y,db,db,y,db|possession|Falkirk FC
+hearts|Heart of Midlothian|Hearts|HOM|plain,ga,w,w,ga,w|plain,w,ga,w,w,ga|press|Hearts
+hibernian|Hibernian|Hibernian|HIB|sleeves,g,w,w,g,w|plain,p,w,p,p,w|balanced|Hibernian FC;Hibs
+kilmarnock|Kilmarnock|Kilmarnock|KIL|stripes,b,w,b,b,k|plain,y,b,b,y,b|direct|Kilmarnock FC
+motherwell|Motherwell|Motherwell|MOT|band,am,cl,cl,am,cl|plain,w,cl,w,w,cl|possession|Motherwell FC
+rangers|Rangers|Rangers|RAN|plain,rb,w,w,k,w|plain,w,rb,w,w,rb|press|Rangers FC
+st-johnstone|St Johnstone|St Johnstone|STJ|plain,rb,w,w,rb,w|plain,y,rb,rb,y,rb|direct|St. Johnstone
+st-mirren|St Mirren|St Mirren|STM|stripes,k,w,w,k,r|plain,r,w,r,r,w|counter|St. Mirren FC;St. Mirren
+[usa1]
+atlanta|Atlanta United|Atlanta|ATL|stripes,r,k,k,k,gd|plain,w,r,w,w,r|possession|Atlanta United FC
+austin|Austin FC|Austin|ATX|stripes,lg,k,k,lg,k|plain,w,g,w,w,g|press|
+montreal|CF Montréal|Montréal|MTL|stripes,b,k,k,k,w|plain,w,b,w,w,b|counter|CF Montreal
+charlotte|Charlotte FC|Charlotte|CLT|plain,sb,k,w,sb,k|plain,k,sb,k,k,sb|counter|
+chicago|Chicago Fire|Chicago|CHI|band,r,w,r,r,w|plain,db,r,db,db,w|possession|Chicago Fire FC
+colorado|Colorado Rapids|Colorado|COL|sleeves,cl,sb,cl,cl,w|plain,w,sb,w,w,cl|direct|
+columbus|Columbus Crew|Columbus|CLB|plain,y,k,k,y,k|plain,k,y,k,k,y|possession|
+dc-united|D.C. United|D.C. United|DC|plain,k,r,k,k,w|plain,w,k,w,w,k|press|DC United
+cincinnati|FC Cincinnati|Cincinnati|CIN|sash,o,b,b,b,w|plain,w,o,w,w,b|counter|
+dallas|FC Dallas|Dallas|DAL|hoops,r,db,r,r,w|plain,w,db,w,w,r|counter|
+houston|Houston Dynamo|Houston|HOU|plain,o,k,o,o,k|plain,k,o,k,k,o|possession|Houston Dynamo FC
+inter-miami|Inter Miami|Inter Miami|MIA|plain,pk,k,pk,pk,k|plain,k,pk,k,k,pk|possession|Inter Miami CF
+lafc|Los Angeles FC|LAFC|LAFC|plain,k,gd,k,k,gd|plain,w,k,w,w,gd|press|LAFC
+la-galaxy|LA Galaxy|LA Galaxy|LA|sash,w,db,w,w,db|plain,db,y,db,db,y|possession|Los Angeles Galaxy
+minnesota|Minnesota United|Minnesota|MIN|diagonal,k,sb,k,k,w|plain,w,sb,w,w,k|counter|Minnesota United FC
+nashville|Nashville SC|Nashville|NSH|plain,y,db,y,y,db|plain,db,y,db,db,y|counter|
+new-england|New England Revolution|New England|NE|plain,db,r,db,db,w|plain,w,r,w,w,db|direct|
+nycfc|New York City FC|New York City|NYC|plain,sb,db,sb,sb,db|plain,o,db,db,o,db|possession|New York City
+nyrb|New York Red Bulls|NY Red Bulls|RBNY|plain,w,r,r,w,r|plain,k,r,k,k,w|press|New York RB;Red Bull New York
+orlando|Orlando City|Orlando|ORL|plain,p,gd,p,p,w|plain,w,p,w,w,p|balanced|Orlando City SC
+philadelphia|Philadelphia Union|Philadelphia|PHI|centre,db,gd,db,db,w|plain,sb,db,sb,sb,db|press|
+portland|Portland Timbers|Portland|POR|halves,dg,lg,w,dg,y|plain,w,dg,w,w,dg|press|
+salt-lake|Real Salt Lake|Salt Lake|RSL|sleeves,cl,rb,rb,rb,y|plain,w,cl,w,w,rb|possession|
+san-diego|San Diego FC|San Diego|SD|plain,db,sb,db,db,w|plain,w,o,w,w,db|possession|
+san-jose|San Jose Earthquakes|San Jose|SJ|stripes,b,k,k,k,w|plain,w,b,w,w,b|press|
+seattle|Seattle Sounders|Seattle|SEA|plain,lg,b,b,lg,b|plain,db,lg,db,db,lg|possession|Seattle Sounders FC
+kansas-city|Sporting Kansas City|Kansas City|SKC|hoops,sb,db,db,sb,w|plain,db,sb,db,db,w|press|
+st-louis|St. Louis City SC|St. Louis|STL|plain,r,db,r,r,w|plain,db,r,db,db,y|press|St. Louis City;Saint Louis City
+toronto|Toronto FC|Toronto|TOR|plain,r,gy,r,r,w|plain,w,r,w,w,r|counter|
+vancouver|Vancouver Whitecaps|Vancouver|VAN|band,w,db,w,w,db|plain,db,sb,db,db,w|possession|Vancouver Whitecaps FC
+[mex1]
+america|Club América|América|AME|yoke,y,db,db,y,db|plain,db,y,db,db,y|possession|America
+atlas|Atlas|Atlas|ATS|halves,r,k,k,k,w|plain,w,r,w,w,k|counter|Atlas FC
+san-luis|Atlético San Luis|San Luis|ASL|stripes,r,w,b,r,b|plain,db,gd,db,db,gd|balanced|Atlético de San Luis
+cruz-azul|Cruz Azul|Cruz Azul|CAZ|plain,rb,w,w,rb,w|plain,w,rb,rb,w,rb|possession|CD Cruz Azul
+guadalajara|Guadalajara|Guadalajara|GDL|stripes,r,w,db,db,db|plain,w,db,w,w,r|press|C.D. Guadalajara;Chivas
+juarez|FC Juárez|Juárez|JUA|stripes,g,k,k,g,w|plain,w,g,w,w,g|direct|Juárez
+leon|Club León|León|LEO|plain,g,gd,w,g,w|plain,w,g,g,w,g|possession|León
+atlante|Atlante|Atlante|ATN|stripes,b,ga,b,b,w|plain,w,b,w,w,ga|balanced|Atlante FC
+mazatlan|Mazatlán FC|Mazatlán|MAZ|plain,p,sb,p,p,w|plain,w,p,w,w,p|balanced|
+monterrey|Monterrey|Monterrey|MTY|stripes,db,w,db,db,r|plain,sb,db,sb,sb,db|possession|CF Monterrey
+necaxa|Necaxa|Necaxa|NEC|stripes,r,w,w,r,k|plain,k,r,k,k,w|counter|Club Necaxa
+pachuca|Pachuca|Pachuca|PAC|stripes,b,w,w,b,db|plain,k,b,k,k,w|press|CF Pachuca
+puebla|Puebla|Puebla|PUE|sash,w,b,w,w,b|plain,db,w,db,db,w|direct|Club Puebla
+queretaro|Querétaro|Querétaro|QRO|stripes,b,k,k,k,w|plain,w,b,w,w,k|direct|Querétaro FC
+santos-laguna|Santos Laguna|Santos L.|SAN|hoops,g,w,w,g,k|plain,k,g,k,k,g|direct|
+tijuana|Tijuana|Tijuana|TIJ|halves,r,k,k,k,w|plain,w,r,w,w,k|press|Club Tijuana;Xolos
+toluca|Toluca|Toluca|TOL|plain,r,w,r,r,w|plain,w,r,w,w,r|possession|Deportivo Toluca
+tigres|Tigres UANL|Tigres|TIG|plain,am,b,b,am,b|plain,b,am,b,b,am|possession|Tigres
+pumas|Pumas UNAM|Pumas|PUM|plain,w,db,db,w,gd|plain,db,gd,db,db,gd|press|UNAM;Universidad Nacional;Pumas
+[ksa1]
+al-nassr|Al-Nassr|Al-Nassr|NAS|plain,y,b,b,y,b|plain,db,y,db,db,y|possession|Al Nassr
+al-hilal|Al-Hilal|Al-Hilal|HIL|plain,rb,w,rb,rb,w|plain,w,rb,w,w,rb|possession|Al Hilal
+al-ittihad|Al-Ittihad|Al-Ittihad|ITT|stripes,y,k,k,k,k|plain,w,k,w,w,k|counter|Al Ittihad
+al-ahli|Al-Ahli|Al-Ahli|AHL|plain,g,w,w,g,w|plain,w,g,g,w,g|press|Al Ahli;Al-Ahli Saudi
+al-qadsiah|Al-Qadsiah|Al-Qadsiah|QAD|stripes,r,y,r,r,w|plain,w,r,w,w,r|possession|Al Qadsiah
+al-ettifaq|Al-Ettifaq|Al-Ettifaq|ETT|plain,r,g,r,r,w|plain,w,g,w,w,g|counter|Al Ettifaq
+al-taawoun|Al-Taawoun|Al-Taawoun|TAA|plain,y,b,b,y,b|plain,b,y,b,b,y|counter|Al Taawoun
+al-shabab|Al-Shabab|Al-Shabab|SHB|plain,w,k,w,w,k|plain,k,o,k,k,o|balanced|Al Shabab
+al-fateh|Al-Fateh|Al-Fateh|FAT|sleeves,g,b,b,g,w|plain,w,g,w,w,b|direct|Al Fateh
+al-khaleej|Al-Khaleej|Al-Khaleej|KHA|plain,y,g,g,y,g|plain,g,y,g,g,y|direct|Al Khaleej
+al-fayha|Al-Fayha|Al-Fayha|FAY|stripes,o,b,b,o,w|plain,w,o,w,w,b|counter|Al Fayha
+neom|Neom SC|Neom|NEO|plain,tq,db,db,tq,w|plain,w,tq,w,w,db|possession|Neom
+al-hazem|Al-Hazem|Al-Hazem|HAZ|plain,b,y,y,b,w|plain,w,b,w,w,b|direct|Al Hazem;Al-Hazm
+al-kholood|Al-Kholood|Al-Kholood|KHO|plain,g,w,w,g,w|plain,w,g,w,w,g|direct|Al Kholood
+abha|Abha|Abha|ABH|stripes,k,gy,k,k,w|plain,w,k,w,w,k|direct|Abha Club
+diriyah|Al-Diriyah|Al-Diriyah|DIR|plain,bw,gd,bw,bw,w|plain,cr,bw,cr,cr,bw|balanced|Diriyah;Al-Diriyah Club;Al Diriyah
+al-riyadh|Al-Riyadh|Al-Riyadh|RIY|stripes,r,k,k,r,w|plain,w,r,w,w,k|direct|Al Riyadh
+al-faisaly|Al-Faisaly|Al-Faisaly|FAI|plain,ga,w,w,ga,w|plain,w,ga,w,w,ga|direct|Al Faisaly
+al-najma|Al-Najma|Al-Najma|NAJ|plain,g,w,g,g,w|plain,w,g,w,w,g|direct|Al Najma
+al-okhdood|Al-Okhdood|Al-Okhdood|OKH|plain,b,w,b,b,w|plain,w,b,w,w,b|direct|Al Okhdood;Al-Akhdoud
+[bra1]
+botafogo|Botafogo|Botafogo|BOT|stripes,k,w,k,k,w|plain,w,k,w,w,k|press|Botafogo FR
+atletico-mg|Atlético Mineiro|Atlético-MG|CAM|stripes,k,w,k,w,w|plain,w,k,w,w,k|press|CA Mineiro
+athletico-pr|Athletico Paranaense|Athletico-PR|CAP|diagonal,r,k,k,k,w|plain,w,r,w,w,k|counter|CA Paranaense
+flamengo|Flamengo|Flamengo|FLA|hoops,r,k,w,r,w|plain,w,r,w,w,r|possession|CR Flamengo
+vasco|Vasco da Gama|Vasco|VAS|sash,k,w,k,k,w|sash,w,k,w,w,k|counter|CR Vasco da Gama
+chapecoense|Chapecoense|Chapecoense|CHA|plain,g,w,g,g,w|plain,w,g,w,w,g|direct|Chapecoense AF
+remo|Remo|Remo|REM|plain,db,w,db,db,w|plain,w,db,w,w,db|direct|Clube do Remo
+coritiba|Coritiba|Coritiba|CFC|hoops,w,g,k,w,k|stripes,g,w,w,g,k|counter|Coritiba FBC
+cruzeiro|Cruzeiro|Cruzeiro|CRU|plain,rb,w,w,rb,w|plain,w,rb,rb,w,rb|possession|Cruzeiro EC
+bahia|Bahia|Bahia|BAH|plain,w,b,b,r,b|stripes,b,r,b,b,w|possession|EC Bahia
+vitoria-ba|Vitória|Vitória|VIT|hoops,r,k,k,r,w|plain,w,r,w,w,r|counter|EC Vitória
+fluminense|Fluminense|Fluminense|FLU|stripes,cl,dg,w,w,w|plain,w,cl,w,w,dg|possession|Fluminense FC
+gremio|Grêmio|Grêmio|GRE|stripes,sb,k,k,w,w|plain,w,sb,w,w,k|press|Grêmio FBPA
+mirassol|Mirassol|Mirassol|MIR|plain,y,g,g,y,g|plain,g,y,g,g,y|possession|Mirassol FC
+bragantino|Red Bull Bragantino|Bragantino|RBB|plain,w,r,r,w,r|plain,db,r,db,db,w|press|RB Bragantino
+corinthians|Corinthians|Corinthians|COR|plain,w,k,k,w,k|stripes,k,w,w,k,w|counter|SC Corinthians Paulista
+internacional|Internacional|Internacional|INT|plain,r,w,w,r,w|plain,w,r,r,w,r|possession|SC Internacional
+palmeiras|Palmeiras|Palmeiras|PAL|plain,g,w,w,g,w|plain,w,g,g,w,g|press|SE Palmeiras
+santos|Santos|Santos|SAN|plain,w,k,w,w,k|stripes,k,w,k,k,w|possession|Santos FC
+sao-paulo|São Paulo|São Paulo|SPA|band,w,r,w,w,k|stripes,r,k,k,k,w|possession|São Paulo FC
