@@ -58,23 +58,26 @@ export class UI {
   focusables(el = this.scope) { return el ? [...el.querySelectorAll(SEL)].filter(e => e.offsetParent !== null || e.getClientRects().length) : []; }
   scroller() { const a = document.activeElement, s = this.scope; for (let e = a; e && e !== s; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return s?.querySelector('[data-scroll]'); }
   command(c) {
-    if (!this.isOpen || this.input.capture) return; const v = this.top.view, M = this.modals[this.modals.length - 1], a = document.activeElement;
+    if (!this.isOpen || this.input.capture) return; const v = this.top.view, M = this.modals[this.modals.length - 1]; let a = document.activeElement;
     if (c === 'back') { if (M) { if (M.cancel) { this.game.audio.ui('back'); M.close(); } } else this.back(); return; }
     const f = this.focusables();
     if (!M) {
       if (c === 'prev' || c === 'next') { this.tab(c === 'next' ? 1 : -1); return; }
       if (c === 'x' || c === 'y' || c === 'start') { const act = v.actions?.find(q => q.key === c && !q.disabled); if (act) { this.game.audio.ui('ok'); act.fn(); return; } if (c === 'start' && f.includes(a)) a.click(); return; }
     } else if ('prev next x y'.includes(c)) return;
-    if (!f.includes(a)) { this.focus(this.top.focus); return; }
+    if (!f.includes(a)) { const near = a?.closest?.(SEL); if (!near || !f.includes(near)) { this.focus(this.top.focus); return; } a = near; a.focus({ preventScroll: true }); }          // after a click inside a row, the keys go on from that row
     if (c === 'ok' || c === 'start') { if (a.matches('input[type=text]')) { if (this.input.menuDevice === 'pad') this.typeInto(a); } else a.click(); return; }
     if ((c === 'left' || c === 'right') && a.step) { a.step(c === 'left' ? -1 : 1); this.game.audio.ui('move'); return; }
     const best = this.nearest(a, f, c); if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest' }); this.game.audio.ui('move'); }
     else if (c === 'up' || c === 'down') this.scroller()?.scrollBy(0, c === 'up' ? -90 : 90);
   }
   nearest(a, f, c) {
+    // Buttons inside a row that can be opened itself: right goes in, left comes back out.
+    const inside = f.filter(e => e !== a && a.contains(e)), host = f.find(e => e !== a && e.contains(a)); if (c === 'right' && inside.length) return inside[0];
+    if (host && (c === 'left' || c === 'right')) { const l = f.filter(e => e !== host && host.contains(e)), i = l.indexOf(a) + (c === 'left' ? -1 : 1); return l[i] || (c === 'left' ? host : null); }
     const r = a.getBoundingClientRect(), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; let best = null, bs = 1e9;
     for (const e of f) {
-      if (e === a) continue; const q = e.getBoundingClientRect(); if (!q.width) continue;
+      if (e === a || e === host || a.contains(e)) continue; const q = e.getBoundingClientRect(); if (!q.width) continue;
       const v = c === 'up' || c === 'down', gap = c === 'up' ? r.top - q.bottom : c === 'down' ? q.top - r.bottom : c === 'left' ? r.left - q.right : q.left - r.right; if (gap < -Math.min(v ? r.height : r.width, v ? q.height : q.width) * 0.45) continue;
       const off = v ? (q.left > r.right ? q.left - r.right : q.right < r.left ? r.left - q.right : 0) : (q.top > r.bottom ? q.top - r.bottom : q.bottom < r.top ? r.top - q.bottom : 0);
       const mid = v ? Math.abs(clamp(x, q.left, q.right) - x) : Math.abs((q.top + q.bottom) / 2 - y), s = Math.max(0, gap) + off * 2.4 + mid * (off ? 0.4 : 0.12) + (!v && off ? 400 : 0); if (s < bs) { bs = s; best = e; }
