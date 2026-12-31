@@ -65,7 +65,7 @@ function decide(m, p, prof) {
   const N = u => u * (1 + rng.gauss(prof.noise)) + rng.gauss(prof.noise * 0.012);
   const press = pressureOn(p);
   // Possession that goes nowhere gets impatient: every metre gained is worth more as the move ages.
-  const drive = (0.0006 + 0.0001 * Math.min(team.moveT || 0, 12)) * (0.7 + tac.tempo * 0.6 + team.mood * 0.5);
+  const drive = (0.0011 + 0.00018 * Math.min(team.moveT || 0, 12)) * (0.7 + tac.tempo * 0.6 + team.mood * 0.5);
   const ahead = (x1, back = 0.35) => { const g = clamp(x1 - X, -20, 24); return (g > 0 ? g : g * back) * drive; };
   const settled = p.ownTime > lerp(1.25, 0.6, tac.tempo) * prof.tempo || press > 0.5;
 
@@ -140,7 +140,7 @@ function decide(m, p, prof) {
           if (lx < x + 2) continue;
           const r = passChance(m, p, q, p.x, p.z, L.x, L.z, true);
           // Then it is a foot race: the runner is already moving, the defender still has to turn.
-          let o1 = 9; for (const o of opp.active) o1 = Math.min(o1, o.timeTo(L.x, L.z, 0.8) + (o.isGK ? 0 : 0.12));
+          let o1 = 9; for (const o of opp.active) o1 = Math.min(o1, o.timeTo(L.x, L.z, 0.8) + (o.isGK ? 0 : 0.25));
           const P = r.P * clamp01(0.62 + (o1 - Math.max(r.T, q.timeTo(L.x, L.z, 0.7))) * 0.75) * lerp(0.7, 1, skill(p.data.vision));
           const u = N(P * (fieldValue(lx, lz) * 1.12 + ahead(lx)) - (1 - P) * lossCost(lx, lz) * 0.9);
           if (u > best.u + 0.001) best = { u, type: 'through', q, pw, P };
@@ -263,7 +263,7 @@ export function offBall(m, p, dt) {
       const tx = k.task === 'home' ? (k.tx || k.hx) : k.tx, tz = k.task === 'home' ? (k.tz || k.hz) : k.tz;
       const d = dist(p.x, p.z, tx, tz);
       const behind = (p.x - b.x) * dir > 2 && !team.hasBall;                             // caught upfield
-      const urgent = k.task === 'cover' ? d > 3 : k.task === 'mark' ? d > 4 : behind ? d > 9 : d > 16;
+      const urgent = k.task === 'cover' ? d > 3 : k.task === 'mark' ? d > 4 : behind ? d > 14 : d > 16;
       const pace = urgent && p.energy > 0.15 ? p.vSprint : d > 4 ? p.vJog : d > 1.4 ? 3.1 : 1.7;
       p.moveTo(tx, tz, pace, urgent, d < 7 ? toBall : null);
     }
@@ -344,7 +344,7 @@ export function press(m, p, prof, dt, contain = false) {
   const front = Math.abs(angleDiff(p.heading, toBall)) < 0.9;
   if (db < 1.42 && front) {
     const inBox = Math.abs(p.x - gx) < BOX.D && Math.abs(p.z) < BOX.HW;
-    let rate = lerp(0.7, 1.9, skill(p.data.aggression)) * prof.tackle * (exposed > 0.72 ? 2.4 : 0.8) * (o.shielding ? 0.45 : 1) * (inBox ? 0.75 : 1);
+    let rate = lerp(0.5, 1.33, skill(p.data.aggression)) * prof.tackle * (exposed > 0.72 ? 2.4 : 0.8) * (o.shielding ? 0.45 : 1) * (inBox ? 0.75 : 1);
     const segm = segDist(o.x, o.z, p.x, p.z, b.x, b.z);
     if (segm.d < 0.3 && segm.t < 0.8) rate *= 0.12;                                        // his body is in the way: do not dive in
     if (p.yellow) rate *= 0.75;

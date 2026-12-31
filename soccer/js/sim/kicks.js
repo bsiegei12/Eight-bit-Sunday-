@@ -305,6 +305,7 @@ function shotLaunch(m, p, spec, es, x0, y0, z0, foot) {
     return { v: r.v, tz, ty: 1.4, dist };
   } else sp = lerp(20.5, 30, sh) * lerp(0.74, 1.06, Math.min(pw, 0.9) / 0.9);
   if (d.style === 'poacher' && spec.first) es *= 0.8;
+  if (dist > 19) es *= 1 + (dist - 19) * (spec.kind === 'finesse' ? 0.11 : 0.05);                          // range tells, most of all on a curled one
   const spread = lerp(0.075, 0.024, clamp01(acc)) * es * (spec.kind === 'power' ? 1.15 : 1) * Math.max(dist, 7);
   tz += rng.gauss(spread); ty += rng.gauss(spread * 0.62) + (es > 1.6 ? spread * 0.25 : 0);
   ty = Math.max(0.11, ty);

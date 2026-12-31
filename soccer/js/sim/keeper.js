@@ -48,7 +48,7 @@ export function keeperThink(m, p, dt) {
         if (m.lastShot?.kind === 'power') react *= 0.55;
         k.reactAt = m.time + Math.max(0.03, react * m.rng.range(0.85, 1.2)) * (p.keeperSetT > 0.3 ? 0.9 : 1.12);
         // Reading the flight: bend and pace make it harder.
-        const sig = lerp(0.46, 0.15, skill(p.data.gkPositioning)) * (0.6 + Math.abs(b.wy) / 45 + b.speed / 55) / boost;
+        const sig = lerp(0.46, 0.15, skill(p.data.gkPositioning)) * (0.6 + Math.abs(b.wy) / 45 + b.speed / 55) / boost * clamp(0.72 / goal.t, 0.3, 1);       // a long flight gives him time to see it
         k.misZ = m.rng.gauss(sig); k.misY = m.rng.gauss(sig * 0.45);
       }
       if (m.time < k.reactAt) { p.move(0, 0, 0, false, toBall); return; }
@@ -236,7 +236,7 @@ export function keeperContact(m, p) {
   const wasShot = !!m.lastShot && m.lastShot.p.team !== p.team;
   b.x = hit.x; b.y = Math.max(0.11, hit.y); b.z = hit.z; b.owner = null;
   const stretch = a?.type === 'dive' ? clamp01(hit.t) * clamp01(Math.abs(b.z - p.z) / 1.15) : 0;
-  const holdP = clamp(lerp(0.72, 1.12, hand) * boost - Math.max(0, rel - 13) * lerp(0.055, 0.032, hand) - stretch * 0.38 - (hit.y > 2.1 ? 0.12 : 0) - hit.d * 0.12, 0.02, 0.99);
+  const holdP = clamp(lerp(0.62, 1.04, hand) * boost - Math.max(0, rel - 13) * lerp(0.055, 0.032, hand) - stretch * 0.38 - (hit.y > 2.1 ? 0.12 : 0) - hit.d * 0.12, 0.02, 0.99);
   if (wasShot) { p.stats.saves++; m.emit('save', { p, rel, held: false, stretch }); }
   m.noteTouch(p, true);
   if (m.rng.chance(holdP)) { m.keeperGather(p); return; }
@@ -248,10 +248,11 @@ export function keeperContact(m, p) {
   else {
     const good = skill(p.data.gkReflexes) * 0.5 + hand * 0.5;
     const lat = m.rng.range(3.5, 7.5) * (0.6 + good * 0.6) + rel * 0.08, fwd = m.rng.range(0.5, 5) * (1.2 - good * 0.6) + rel * 0.06;
-    const back = stretch > 0.5 && m.rng.chance(0.45);                       // turned round the post
+    const back = stretch > 0.3 && m.rng.chance(0.6);                       // turned round the post
     b.setVel(back ? -out * m.rng.range(2, 5) : out * fwd, m.rng.range(0.4, 3), side * lat);
   }
   b.kickId++;
+  if (m.lastShot) m.savedShot = { ...m.lastShot, at: m.time };
   m.passTo = null; m.lastShot = null;
   m.emit('touch', { p, hard: rel });
 }

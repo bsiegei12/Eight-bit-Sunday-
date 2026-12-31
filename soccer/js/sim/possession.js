@@ -70,11 +70,13 @@ export function followBall(m, p) {
   const lead = 0.12, dx = b.x + b.vx * lead - p.x, dz = b.z + b.vz * lead - p.z, d = Math.hypot(dx, dz);
   const w = clamp01((d - 0.78) / 0.5) * (p.action && p.action.ctl === 0 ? 0 : 1);
   if (w <= 0) return;
-  const need = Math.min(p.vSprint, b.hspeed * 0.98 + (d - 0.6) * 4);
+  // Only a touch that has really got away makes a jogging player break into a sprint.
+  const cap = c.sprint ? p.vSprint : lerp(Math.max(1.5, Math.min(c.speed, p.vJog)) * 1.06, p.vSprint, clamp01((d - 1.2) / 0.6));
+  const need = Math.min(cap, b.hspeed * 0.98 + (d - 0.6) * 4);
   const ux = dx / d, uz = dz / d;
   const cx = lerp(c.x * Math.min(c.speed, 6), ux * need, w), cz = lerp(c.z * Math.min(c.speed, 6), uz * need, w), l = Math.hypot(cx, cz) || 1;
   c.x = cx / l; c.z = cz / l; c.speed = Math.max(l, lerp(c.speed, need, w));
-  if (c.speed > p.vJog) c.sprint = true;
+  if (c.speed > p.vJog * 1.1) c.sprint = true;
 }
 
 /** The owner nudges the ball along with real touches; between touches the ball rolls freely and can be nicked. */
@@ -107,7 +109,7 @@ export function dribble(m, p, dt) {
   const sprint = c.sprint && !shield && now > p.vJog * 0.8;
   let T = sharp ? 0.2 : shield ? 0.22 : sprint ? lerp(0.46, 0.36, dri) : lerp(0.32, 0.25, dri);
   // Where will the player be when they want to touch it again?
-  const vNext = lerp(now, sp, sharp ? 0.35 : 0.5);
+  const vNext = lerp(now, sp, sharp ? 0.35 : now > sp ? 0.9 : 0.5);
   const mx = lerp(p.vx, dirx * vNext, sharp ? 0.6 : 0.8), mz = lerp(p.vz, dirz * vNext, sharp ? 0.6 : 0.8);
   let lead = shield ? 0.34 : 0.42 + now * (sprint ? lerp(0.105, 0.07, dri) : lerp(0.05, 0.03, dri));
   if (sharp) lead *= 0.7;
@@ -180,9 +182,11 @@ export function resolveLooseBall(m, dt) {
     const rel = Math.hypot(b.vx - p.vx, b.vy, b.vz - p.vz);
 
     // Body block: a fast ball that hits someone square on.
-    if (d < 0.34 && h < 1.75 && rel > (receiver ? 21 : 13.5)) {
+    const shotAt = m.lastShot && m.lastShot.p.team !== p.team;                        // defenders stretch a leg at shots
+    if (d < (shotAt && h < 0.9 ? 0.52 : 0.34) && h < 1.75 && rel > (receiver ? 21 : 13.5)) {
       if (mate && m.lastShot) continue;                                          // team-mates get out of the way of shots
-      blockBall(m, p, rel); return;
+      if (shotAt && m.rng.chance(0.4)) { m.emit('block', { p }); deflect(m, p, rel); } else blockBall(m, p, rel);
+      return;
     }
     if (h > 2.0) continue;
     if (mate && m.passTo.timeTo(b.x, b.z) < 1.2 && d > 0.35 && speed > 5) continue;   // let it run to the intended receiver
@@ -197,7 +201,7 @@ export function resolveLooseBall(m, dt) {
       if (p.missedKick === b.kickId) continue;
       const since = m.time - m.lastKickAt;
       let chance = lerp(0.3, 0.82, skill(p.data.interceptions)) * clamp01(1.25 - rel / 36) * lerp(0.2, 1, clamp01(since / 0.5));
-      chance *= lerp(1.15, 0.7, clamp01(d / reach)) * (h > 1 ? 0.8 : 1);
+      chance *= lerp(1.15, 0.7, clamp01(d / reach)) * (h > 1 ? 0.8 : 1) * (p.team.human ? 1 : m.difficulty.cut);
       if (!m.rng.chance(chance)) { p.missedKick = b.kickId; if (d < 0.4 && m.rng.chance(0.4)) { deflect(m, p, rel); return; } continue; }
       p.stats.interceptions++; p.team.stats.interceptions++;
       m.emit('intercept', { p });
@@ -369,7 +373,7 @@ function winBall(m, p, victim, slide, man) {
     // A 50/50 decided by tackling against dribbling, strength and shielding.
     const atk = skill(victim.data.dribbling) * 0.6 + skill(victim.data.balance) * 0.25 + skill(victim.data.strength) * 0.2 + (victim.shielding ? 0.35 : 0);
     const dfd = skill(p.data.tackling) * 0.85 + skill(p.data.strength) * 0.2;
-    if (!rng.chance(clamp(0.56 + (dfd - atk) * 0.65, 0.2, 0.92))) { p.stun = Math.max(p.stun, 0.34); m.emit('tackleMiss', { p }); return; }
+    if (!rng.chance(clamp(0.42 + (dfd - atk) * 0.65, 0.2, 0.92))) { p.stun = Math.max(p.stun, 0.34); m.emit('tackleMiss', { p }); return; }
   }
   p.stats.tackles++; p.team.stats.tackles++;
   if (victim) victim.stats.lost++;
@@ -401,7 +405,7 @@ function commitFoul(m, p, man, slide, a) {
   const near = Math.hypot(m.ball.x - man.x, m.ball.z - man.z) < 2.6;
   if (!near && !slide) { return; }
   // Referees let light contact go.
-  const seen = slide ? 0.94 : hasIt ? 0.62 : 0.4;
+  const seen = slide ? 0.95 : hasIt ? 0.82 : 0.5;
   if (man.action === null || man.action.ctl > 0) man.start(sev > 0.42 ? 'fall' : 'stumble');
   if (hasIt) { m.ball.owner = null; man.touchCd = 0.4; }
   m.emit('contact', { p, man, sev });
@@ -461,7 +465,7 @@ export function nickBall(m, dt) {
     if (Math.abs(angleDiff(p.heading, Math.atan2(b.z - p.z, b.x - p.x))) > 1.9) continue;
     if (p.isGK && m.canHandle(p)) { m.keeperGather(p); return; }
     p.touchCd = 0.3;
-    if (!m.rng.chance(lerp(0.18, 0.62, skill(p.data.tackling)) * (o.shielding ? 0.35 : 1))) continue;
+    if (!m.rng.chance(lerp(0.07, 0.25, skill(p.data.tackling)) * (o.shielding ? 0.35 : 1))) continue;
     o.stats.lost++; p.stats.tackles++; p.team.stats.tackles++;
     o.touchCd = 0.35;
     m.noteTouch(p, true);

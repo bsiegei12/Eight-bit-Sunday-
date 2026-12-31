@@ -21,7 +21,7 @@ export function computeIntercepts(m) {
     // Opponents need a moment to read a pass before they can set off to cut it out.
     let wait = 0;
     if (m.lastKickTeam && m.lastKickTeam !== p.team && m.passTo) {
-      const react = (p.team.human ? 0.2 : m.difficulty.react) + lerp(0.34, 0.08, skill(p.data.interceptions)) - (p.data.style === 'reader' ? 0.06 : 0);
+      const react = (p.team.human ? 0.2 : m.difficulty.react) + lerp(0.46, 0.2, skill(p.data.interceptions)) - (p.data.style === 'reader' ? 0.06 : 0);
       wait = Math.max(0, react - (m.time - m.lastKickAt));
     }
     for (let i = 0; i < path.n; i++) {
@@ -56,9 +56,9 @@ export function teamThink(m, team) {
     const ad = team.adapt;
     back = clamp(bx * 0.68 - 20 + (tac.line - 0.5) * 16 + ment * 4 - ad.depth * 5, -43.5, 6);
     back = Math.min(back, Math.max(bx - 4.5, -46.5));
-    front = clamp(bx * 0.55 + 13 + (tac.press - 0.5) * 10 + ment * 4, back + 20, 32);
+    front = clamp(bx * 0.55 + 23 + (tac.press - 0.5) * 10 + ment * 4, back + 20, 32);
     if (bx < -30) front = Math.min(front, -6);
-    width = lerp(0.52, 0.66, tac.width); slide = 0.42;
+    width = lerp(0.62, 0.76, tac.width); slide = 0.32;
   }
   team.back = back; team.front = front;
 
@@ -166,7 +166,7 @@ function defendTasks(m, team, outfield, bx) {
     }
     if (!best) continue;
     const k = best.ai, tight = clamp01((42 - d) / 26) * (best.slot.line === 'def' ? 1 : 0.75);
-    const gap = lerp(3.2, 1.0, tight);
+    const loose = team.human ? 0 : m.difficulty.mark, gap = lerp(4.7 + loose, 1.35 + loose * 0.45, tight);
     const ux = gx - o.x, uz = -o.z, l = Math.hypot(ux, uz) || 1;
     const bxd = b.x - o.x, bzd = b.z - o.z, bl = Math.hypot(bxd, bzd) || 1;
     // Nobody tracks a runner perfectly: the marker works from where the man was a moment ago.
@@ -234,7 +234,7 @@ function attackTasks(m, team, outfield, bx, bz) {
       const d = dist(p.x, p.z, c.x, c.z);
       if (front > 0 && x > line - 13 && x < line + 1 && line < HL - 13 && d < 42 && x > cx - 8) {
         const want = front * (0.5 + team.tactics.tempo * 0.6 + team.mood * 0.3) * lerp(0.6, 1.3, skill(p.data.positioning));
-        if (m.rng.chance(want * 0.16)) {
+        if (m.rng.chance(want * 0.4)) {
           const lane = p.z * dir, inner = clamp(lane * 0.62 + m.rng.range(-5, 5), -20, 20);
           k.run = { kind: 'behind', x: clamp(line + 17, 0, HL - 5) * dir, z: inner * dir, until: m.time + m.rng.range(1.7, 2.8) };
           if (++runs >= 4) break;

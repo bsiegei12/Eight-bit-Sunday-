@@ -258,7 +258,8 @@ export class Match {
   goal(side) {
     const team = this.teams.find(t => t.dir === side);
     let scorer = this.lastTouch, own = false, assist = null;
-    const shot = this.lastShot;
+    // A shot that goes in off the goalkeeper is still the shooter's goal.
+    const shot = this.lastShot || (this.savedShot && this.time - this.savedShot.at < 2 && scorer?.isGK ? this.savedShot : null);
     if (shot && shot.p.team === team) { scorer = shot.p; this.creditOnTarget(); }                 // deflections still belong to the shooter
     else if (scorer && scorer.team !== team) {
       const prev = this.prevTouch;

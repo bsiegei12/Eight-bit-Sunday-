@@ -1,0 +1,9 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { Ball } from '../js/sim/ball.js'; import { GOAL, PITCH, BALL_R } from '../js/sim/constants.js';
+const DT = 1 / 60; const run = (b, sec, on = () => {}) => { for (let i = 0; i < sec * 60; i++) b.step(DT, on); };
+
+test('a rolled ball slows down and stops', () => { const b = new Ball(); b.place(0, 0); b.setVel(12, 0, 0); run(b, 1); const v1 = b.hspeed; assert.ok(v1 < 12 && v1 > 6, `after 1 s: ${v1}`); run(b, 14); assert.ok(b.hspeed < 0.1); assert.ok(b.x > 18 && b.x < 70, `travelled ${b.x}`); });
+test('bounces lose height and the ball never sinks', () => { const b = new Ball(); b.place(0, 0, 3); b.setVel(0, 0, 0); let low = 9, tops = [], up = false, last = b.y; for (let i = 0; i < 360; i++) { b.step(DT, () => {}); low = Math.min(low, b.y); if (b.y > last) up = true; else if (up && b.y < last) { tops.push(last); up = false; } last = b.y; } assert.ok(low > BALL_R - 0.02); assert.ok(tops.length >= 2 && tops[0] < 2.4 && tops[1] < tops[0]); });
+test('side spin bends the flight', () => { const end = wy => { const b = new Ball(); b.place(0, 0, 0.2); b.setVel(24, 7, 0, 0, wy, 0); run(b, 1.1); return b.z; }; assert.ok(Math.abs(end(0)) < 0.2); assert.ok(end(45) * end(-45) < 0); assert.ok(Math.abs(end(45)) > 1); });
+test('the crossbar and posts send the ball back', () => { for (const [y, z] of [[GOAL.H + 0.02, 0], [1, GOAL.HW + 0.02]]) { const b = new Ball(); b.place(PITCH.HL - 4, z, y); b.setVel(26, 0.9, 0, 0, 0, 0); const seen = []; run(b, 0.5, t => seen.push(t)); assert.ok(seen.includes('post'), `post at y=${y} z=${z}`); } });
+test('the net holds a goal', () => { const b = new Ball(); b.place(PITCH.HL - 5, 0.5, 1); b.setVel(28, 1, 0); const seen = []; run(b, 3, t => seen.push(t)); assert.ok(seen.includes('net')); assert.ok(b.x > PITCH.HL && b.x < PITCH.HL + 2.6, `x=${b.x}`); });
