@@ -50,13 +50,13 @@ export class Input {
   }
   get bind() { return { ...DEFAULT_KEYS, ...store.data.keys }; }
   get padBind() { return { ...DEFAULT_PAD, ...store.data.pad }; }
-  releaseAll() { for (const k of this.keys) this.rel.add(k); this.keys.clear(); this.mouse.down = {}; this.touch.release(); this.logical = {}; }
+  releaseAll() { for (const k of this.keys) this.rel.add(k); this.keys.clear(); this.mouse.down = {}; this.touch.release(); this.logical = {}; this.menuFresh = true; }
   setDevice(d) { if (this.device !== d) { this.device = d; this.onDevice?.('change', d); } }
 
   /** The name of a button on whatever the player is currently holding. */
   label(id) {
     if (this.device === 'pad') { const n = this.padBind[id]; return n === undefined ? (id === 'skill' ? 'Right stick' : 'None') : (this.isPS ? PLAYSTATION : XBOX)[n] || `Button ${n}`; }
-    if (this.device === 'touch') return { pass: 'Pass', shoot: 'Shoot', lob: 'Lob', through: 'Through', sprint: 'Sprint', switch: 'Switch', skill: 'Skill', mod: 'Finesse', shield: 'Shield' }[id] || id;
+    if (this.device === 'touch') return { pass: 'Pass', shoot: 'Shoot', lob: 'Lob', through: 'Through', sprint: 'Sprint', switch: 'Run / Switch', skill: 'Skill', mod: 'Curl', shield: 'Shield' }[id] || id;
     return keyName(this.bind[id]?.[0]);
   }
   padLabel(id) { const n = this.padBind[id]; return n === undefined ? 'None' : (this.isPS ? PLAYSTATION : XBOX)[n] || `Button ${n}`; }
@@ -72,7 +72,7 @@ export class Input {
     if (cmd) { e.preventDefault(); this.setDevice('keyboard'); this.onMenu?.(cmd); }
   }
 
-  pad() { let best = null; try { for (const g of navigator.getGamepads?.() || []) if (g && g.connected && (!best || g.mapping === 'standard')) best = g; } catch { /* blocked by the page's permissions */ } if (best) this.isPS = /054c|playstation|dualshock|dualsense|wireless controller/i.test(best.id); return best; }
+  pad() { let best = null; try { for (const g of navigator.getGamepads?.() || []) if (g && g.connected && (!best || g.mapping === 'standard')) best = g; } catch { /* blocked by the page's permissions */ } if (best) this.isPS = /054c|playstation|dualshock|dualsense|^wireless controller/i.test(best.id); return best; }
 
   /** Menus: repeatable direction commands from the gamepad. */
   pollMenu(dt) {
@@ -80,6 +80,7 @@ export class Input {
     const b = i => !!g.buttons[i]?.pressed, ax = g.axes[0] || 0, ay = g.axes[1] || 0;
     if (this.capture?.kind === 'pad') { for (let i = 0; i < g.buttons.length; i++) if (b(i) && !this.padPrev[i]) { const c = this.capture; this.capture = null; this.padPrev = g.buttons.map(x => x.pressed); c.done(i); return; } this.padPrev = g.buttons.map(x => x.pressed); return; }
     const now = { up: b(12) || ay < -0.55, down: b(13) || ay > 0.55, left: b(14) || ax < -0.55, right: b(15) || ax > 0.55, ok: b(0), back: b(1), prev: b(4), next: b(5), start: b(9) };
+    if (this.menuFresh) { this.menuFresh = false; for (const k of Object.keys(now)) this.menuHeld[k] = now[k] ? 0.0001 : 0; }          // the button that opened the menu is still down
     for (const k of Object.keys(now)) {
       const h = this.menuHeld[k] || 0;
       if (now[k]) { if (!h) { this.setDevice('pad'); this.onMenu?.(k); this.menuHeld[k] = 0.0001; } else { this.menuHeld[k] = h + dt; if (h > 0.42 && 'up down left right'.includes(k)) { this.menuHeld[k] = 0.31; this.onMenu?.(k); } } } else this.menuHeld[k] = 0;

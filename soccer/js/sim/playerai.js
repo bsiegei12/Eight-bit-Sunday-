@@ -65,7 +65,7 @@ function decide(m, p, prof) {
   const N = u => u * (1 + rng.gauss(prof.noise)) + rng.gauss(prof.noise * 0.012);
   const press = pressureOn(p);
   // Possession that goes nowhere gets impatient: every metre gained is worth more as the move ages.
-  const drive = (0.0011 + 0.00018 * Math.min(team.moveT || 0, 12)) * (0.7 + tac.tempo * 0.6 + team.mood * 0.5);
+  const drive = (0.0015 + 0.00024 * Math.min(team.moveT || 0, 12)) * (0.7 + tac.tempo * 0.6 + team.mood * 0.5);
   const ahead = (x1, back = 0.35) => { const g = clamp(x1 - X, -20, 24); return (g > 0 ? g : g * back) * drive; };
   const settled = p.ownTime > lerp(1.25, 0.6, tac.tempo) * prof.tempo || press > 0.5;
 

@@ -1,13 +1,13 @@
 // main.js - boots the game and runs it: screen flow, the fixed-step loop, and the "director" that decides when to
 // cut to intros, set-piece cameras, celebrations and replays.
-import { store } from './core/store.js';
+import { store, DEFAULTS } from './core/store.js';
 import { clamp, clamp01, lerp } from './core/math.js';
-import { TICK, PITCH } from './sim/constants.js';
+import { TICK, PITCH, DIFFICULTY } from './sim/constants.js';
 import { Match } from './sim/match.js';
 import { HumanController } from './sim/controller.js';
 import { teamById, TEAMS, kitTone } from './data/teams.js';
-import { MatchView } from './render/view.js';
-import { stadiumFor } from './render/stadium.js';
+import { MatchView, QUALITY } from './render/view.js';
+import { stadiumFor, TIMES } from './render/stadium.js';
 import { CAMERAS } from './render/cameras.js';
 import { Input } from './input/input.js';
 import { Audio } from './audio/audio.js';
@@ -20,7 +20,7 @@ const CARD = { yellow: 'Yellow card', red: 'Red card', second: 'Second yellow, s
 
 class Game {
   constructor() {
-    this.canvas = $('view'); this.audio = new Audio(); this.input = new Input(this.canvas, $('touch')); this.hud = new Hud($('hud'), this.input);
+    this.checkSaved(); this.canvas = $('view'); this.audio = new Audio(); this.input = new Input(this.canvas, $('touch')); this.hud = new Hud($('hud'), this.input);
     this.menus = new Menus($('ui'), this); this.state = 'boot'; this.acc = 0; this.last = 0; this.match = null; this.controller = null; this.crowd = 0.15; this.fps = 60; this.slow = 0;
     this.view = new MatchView(this.canvas, this.pickQuality());
     const size = () => { this.view.resize(innerWidth, innerHeight); }; addEventListener('resize', size); size();
@@ -31,6 +31,13 @@ class Game {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); }); addEventListener('blur', () => { if (this.state === 'match' && !this.noBlurPause) this.pause(); });
     this.input.onDevice = (kind, d) => { this.hud.cache.kk = null; this.hud.root.classList.toggle('touch', this.input.device === 'touch'); this.syncTouch(); if (kind === 'disconnected' && this.state === 'match' && this.input.device === 'pad') this.pause(); };
     this.applySettings();
+  }
+  /** Saved settings may come from an older version or a damaged save: anything unknown goes back to its default. */
+  checkSaved() {
+    const s = store.setup, d = DEFAULTS.setup, S = store.settings; if (!teamById(s.home) || !teamById(s.away) || s.home === s.away) Object.assign(s, { home: d.home, away: d.away });
+    for (const k of ['homeKit', 'awayKit']) if (![0, 1, 2].includes(s[k])) s[k] = d[k]; if (![0, 1, -1].includes(s.side)) s.side = d.side; if (s.stadium !== 'home' && !teamById(s.stadium)) s.stadium = 'home';
+    if (!TIMES[s.time]) s.time = d.time; if (!DIFFICULTY.some(x => x.id === s.difficulty)) s.difficulty = d.difficulty; if (!(s.halfMinutes >= 2 && s.halfMinutes <= 10)) s.halfMinutes = d.halfMinutes;
+    if (!CAMERAS.some(c => c.id === S.camera)) S.camera = DEFAULTS.settings.camera; if (S.quality !== 'auto' && !QUALITY[S.quality]) S.quality = 'auto';
   }
   pickQuality() { const q = store.settings.quality; if (q !== 'auto') return q; return this.auto || (this.auto = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high'); }
   applySettings(quality) {
@@ -65,7 +72,7 @@ class Game {
       const m = this.match = new Match({ home, away, homeKit: setup.homeKit, awayKit: setup.awayKit, difficulty: setup.difficulty, halfMinutes: setup.halfMinutes, humans: setup.side < 0 ? [] : [setup.side], seed: setup.seed });
       this.controller = null; if (setup.side >= 0) { this.controller = new HumanController(m.teams[setup.side], { passAssist: S.passAssist, autoSwitch: S.autoSwitch }); m.controllers.push(this.controller); }
       this.view.loadMatch(m); this.commentary = new Commentary(m, (t, urgent) => { this.hud.caption(t, urgent ? 3.4 : 2.6); this.audio.say(t, urgent); });
-      this.menus.hide(); this.hud.start(m, this.controller); this.hud.root.hidden = false; this.state = 'match'; this.input.inMatch = true; this.input.flush(); this.acc = 0; this.crowd = 0.3; this.skippable = null; this.goalCut = null; this.setShot = null; this.syncTouch();
+      this.menus.hide(); this.hud.root.classList.remove('menu'); this.endT = null; this.hud.start(m, this.controller); this.hud.root.hidden = false; this.state = 'match'; this.input.inMatch = true; this.input.flush(); this.acc = 0; this.crowd = 0.3; this.skippable = null; this.goalCut = null; this.setShot = null; this.syncTouch();
       this.intro();
     }).catch(e => { this.starting = false; fatal('The match could not start', e.message); throw e; });
   }
@@ -83,8 +90,8 @@ class Game {
   skip() { const s = this.skippable; if (s) { this.skippable = null; s(); } }
   firstHints() { if (this.controller && !store.data.seenHelp) { store.data.seenHelp = true; store.save(); this.tip = 9; } }
 
-  pause() { if (this.state !== 'match' || this.menus.open || !this.match || this.match.phase === 'fulltime') return; this.audio.hush(); this.input.inMatch = false; this.input.releaseAll(); this.menus.show('pause'); this.syncTouch(); }
-  resume() { this.menus.hide(); this.input.inMatch = true; this.input.flush(); this.last = 0; this.syncTouch(); if (this.controller) this.controller.charge = null; }
+  pause() { if (this.state !== 'match' || this.menus.open || !this.match || this.match.phase === 'fulltime') return; this.audio.hush(); this.input.inMatch = false; this.input.releaseAll(); this.hud.root.classList.add('menu'); this.menus.show('pause'); this.syncTouch(); }
+  resume() { this.menus.hide(); this.hud.root.classList.remove('menu'); this.input.inMatch = true; this.input.flush(); this.last = 0; this.syncTouch(); if (this.controller) this.controller.charge = null; }
   secondHalf() { this.fade(() => { this.match.startSecondHalf(); this.view.camera.stop(); this.view.resetRecording(); this.resume(); }); }
 
   // ------------------------------------------------------------------ director: reacts to match events
@@ -161,9 +168,9 @@ class Game {
       else if (m.phase === 'halftime' || m.phase === 'fulltime') this.backdrop();
     }
     if (paused) vdt = 0;
-    if (this.endT && !paused && (this.endT.t -= dt) <= 0) { const k = this.endT.kind; this.endT = null; this.input.inMatch = false; this.menus.show(k === 'full' ? 'full' : 'half'); this.syncTouch(); }
+    if (this.endT && !paused && (this.endT.t -= dt) <= 0) { const k = this.endT.kind; this.endT = null; this.input.inMatch = false; this.hud.root.classList.add('menu'); this.menus.show(k === 'full' ? 'full' : 'half'); this.syncTouch(); }
     V.update(vdt, clamp01(this.acc / TICK), { controller: this.held ? null : this.controller, dir: this.controller?.team.dir || 1, hideMarkers: this.state !== 'match' });
-    this.atmosphere(dt, paused); if (this.state === 'match') { this.hud.update(vdt, V, !this.held && !V.replay); this.hints(vdt); this.touchMode(); }
+    this.atmosphere(dt, paused); if (this.state === 'match') { this.hud.root.classList.toggle('scene', !!this.goalCut || !!this.setShot || !!this.endT); this.hud.update(vdt, V, !this.held && !V.replay); this.hints(vdt); this.touchMode(); }
     V.render(); if (raw > 0) this.watchSpeed(raw, paused);
   }
   atmosphere(dt, paused) {
@@ -180,7 +187,7 @@ class Game {
       if (r.team === c.team) { if (r.type === 'penalty') s = `Hold ${k('shoot')} for height, hold ${move} toward a corner, let go`; else if (r.type === 'freekick' && r.shoot) s = `Aim with ${move}. Hold ${k('shoot')} to shoot, ${k('pass')} to pass`; else if (r.type === 'corner') s = `Hold ${k('lob')} to cross, ${k('pass')} to play it short`; else if (r.type === 'throwin') s = `Aim, then ${k('pass')} for a short throw or ${k('lob')} for a long one`; else if (r.type === 'kickoff') s = `${k('pass')} to kick off`; else if (r.type === 'goalkick') s = `${k('pass')} short, ${k('lob')} long`; else s = `Aim with ${move}, then ${k('pass')} or ${k('lob')}`; }
       else if (r.type === 'penalty') s = `Hold a direction to dive that way, or ${k('pass')} to stay central`;
     } else if (m.ball.held?.isGK && m.ball.held.team === c.team) s = `Aim, then ${k('pass')} to roll, ${k('through')} to throw or ${k('lob')} to kick`;
-    else if (this.tip > 0 && m.phase === 'play') { this.tip -= dt; const o = m.ball.owner; s = o && o.team !== c.team ? `Hold ${k('pass')} to close down, ${k('shoot')} to tackle, ${k('switch')} to switch player` : `Hold ${k('pass')} or ${k('shoot')} for more power, then let go. Hold ${k('sprint')} to sprint`; }
+    else if (this.tip > 0 && m.phase === 'play') { this.tip -= dt; const o = m.ball.owner; s = o && o.team !== c.team ? `Hold ${k('pass')} to close down, ${k('shoot')} to tackle, ${k('switch')} to switch player` : `Hold ${k('pass')} or ${k('shoot')} for more power, then let go. ${touch ? 'Push the stick to its edge' : `Hold ${k('sprint')}`} to sprint`; }
     H.hint(s);
   }
   touchMode() { if (this.input.device !== 'touch' || !this.controller) return; const m = this.match, o = m.ball.owner || m.ball.held, t = this.controller.team; this.input.touch.mode(m.phase !== 'play' ? (m.restart?.team === t ? 'att' : 'def') : o?.isGK && o.team === t && m.ball.held ? 'gk' : (o ? o.team : m.possTeam) === t ? 'att' : 'def'); }

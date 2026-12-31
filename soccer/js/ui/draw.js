@@ -22,5 +22,5 @@ export function drawKit(canvas, team, kitIndex) {
 export function crestCanvas(team, size = 48) { const c = document.createElement('canvas'), d = 2; c.width = c.height = size * d; c.style.width = c.style.height = size + 'px'; paintCrest(c.getContext('2d'), team, size, size * 0.98, size * 0.7); return c; }
 
 export const BOARD_SVG = `<svg viewBox="0 0 68 84" fill="none" stroke="rgba(239,230,210,.55)" stroke-width=".35" aria-hidden="true"><rect x="2" y="2" width="64" height="80"/><path d="M2 30h64"/><circle cx="34" cy="30" r="8"/><rect x="15" y="67" width="38" height="15"/><rect x="25" y="76.5" width="18" height="5.5"/><path d="M27 67a8 8 0 0 1 14 0"/></svg>`;
-export const boardPos = s => ({ left: 50 + s.z * 41, top: s.pos === 'GK' ? 93 : 78 - s.x * 62 });
+export const boardPos = s => ({ left: 50 + s.z * 41, top: s.pos === 'GK' ? 89 : 75 - s.x * 62 });
 export { FONT, shade };

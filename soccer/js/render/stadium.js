@@ -7,7 +7,7 @@ import { FONT } from './kits.js';
 export const TIMES = {
   day: { name: 'Afternoon', sun: [0.42, 0.78, 0.46], sunColor: '#fff1d6', sunI: 3.3, hemi: ['#cfe4ff', '#5d6f4a', 1.25], sky: ['#3f86d6', '#a9d0f2', '#dbeaf5'], cloud: 0.75, fog: '#bfd8ea', flood: 0, exposure: 0.95, crowd: 0.95, net: 1 },
   dusk: { name: 'Evening', sun: [-0.72, 0.42, 0.34], sunColor: '#ffcf9e', sunI: 3.3, hemi: ['#c3c8ea', '#66705a', 1.7], sky: ['#26406f', '#d98a6a', '#f6c48a'], cloud: 0.55, fog: '#c99a86', flood: 0.75, exposure: 1.02, crowd: 0.72, net: 0.95 },
-  night: { name: 'Night', sun: [-0.34, 0.9, 0.42], sunColor: '#eef4ff', sunI: 3.1, hemi: ['#8ea6d6', '#3d4a3c', 0.95], sky: ['#050914', '#0d1830', '#1b2a49'], cloud: 0.12, fog: '#10192c', flood: 1, exposure: 1.05, crowd: 0.6, net: 0.95 },
+  night: { name: 'Night', sun: [-0.34, 0.9, 0.42], sunColor: '#eef4ff', sunI: 3.1, hemi: ['#a3b6dc', '#56634f', 1.5], sky: ['#050914', '#0d1830', '#1b2a49'], cloud: 0.12, fog: '#10192c', flood: 1, exposure: 1.05, crowd: 0.6, net: 0.95 },
 };
 
 // Four families of ground. Every club's stadium picks one plus its own colours and mowing pattern.

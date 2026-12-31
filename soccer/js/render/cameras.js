@@ -40,7 +40,7 @@ export class MatchCamera {
         const d = w.dir || 1; this.endDir = d; P.set(clamp(this.fx - d * 17 * z, -HL - 9, HL + 9), 8.6 * z, this.fz * 0.82); L.set(this.fx + d * 9, 0.4, this.fz * 0.9); fov = 42; rate = 5;
       } else {
         const o = m === 'tele' ? [68, 30, 21.5, 0.8] : m === 'close' ? [51, 14, 21, 0.92] : [60, 20.5, 21.5, 0.86];       // distance, height, lens, how closely it follows
-        P.set(this.fx * o[3], o[1], o[0] + this.fz * 0.14); L.set(this.fx * lerp(o[3], 1, 0.86), 0.2, this.fz * 0.62 - 1.5); fov = o[2] * z; rate = 9;
+        P.set(this.fx * o[3], o[1], o[0] + this.fz * 0.14); L.set(this.fx * lerp(o[3], 1, 0.86), 0.2, this.fz * 0.62 - 1.5 + Math.max(0, this.fz - 16) * 0.32); fov = o[2] * z; rate = 9;
         fov *= lerp(1, 1.22, portrait);
       }
     }
@@ -61,10 +61,14 @@ export class MatchCamera {
 const SHOTS = {
   flyover(s, t, w, P, L) { const a = -2.2 + t * 0.16; P.set(Math.cos(a) * 74, 40 - t * 2.4, Math.sin(a) * 52); L.set(0, 2 + t * 0.6, 0); return { fov: 46, rate: 20 }; },
   centre(s, t, w, P, L) { P.set(-9 + t * 1.7, 1.5 + t * 0.25, 13 - t * 0.5); L.set(-2 + t * 1.1, 1.35, 0); return { fov: 30, rate: 20 }; },
-  /** Slow push toward one player, from the front. */
-  hero(s, t, w, P, L) { const q = w.at(s.p), a = q.heading + (s.side || 1) * (0.55 - t * 0.05), d = (s.dist || 3.6) - t * 0.18; P.set(q.x + Math.cos(a) * d, 1.55 + q.y, q.z + Math.sin(a) * d); L.set(q.x, 1.42 + q.y, q.z); return { fov: 30, rate: 12 }; },
-  /** Track a celebrating scorer. */
-  celebrate(s, t, w, P, L) { const q = w.at(s.p), d = lerp(9, 6.2, clamp01(t / 3)), sgn = q.z > 0 ? -1 : 1; P.set(q.x + 3.2 * Math.sign(-q.x || 1), 1.9, clamp(q.z + d * sgn, -HW - 3, HW + 3)); L.set(q.x, 1.15 + q.y, q.z); return { fov: 34, rate: 5 }; },
+  /** Slow push toward one player, from the front and from the side the light falls on. */
+  hero(s, t, w, P, L) { const q = w.at(s.p), a = q.heading + (s.side || (Math.cos(q.heading) >= 0 ? 1 : -1)) * (0.8 - t * 0.06), d = (s.dist || 3.6) - t * 0.18; P.set(q.x + Math.cos(a) * d, 1.55 + q.y, q.z + Math.sin(a) * d); L.set(q.x, 1.42 + q.y, q.z); return { fov: 30, rate: 12 }; },
+  /** Track a celebrating scorer from the front, staying inside the advertising boards. */
+  celebrate(s, t, w, P, L) {
+    const q = w.at(s.p), a = q.heading + 0.5, d = lerp(8, 5.4, clamp01(t / 3)); let x = clamp(q.x + Math.cos(a) * d, -HL - 3.2, HL + 3.2), z = clamp(q.z + Math.sin(a) * d, -HW - 3.4, HW + 3.4);
+    const gap = Math.hypot(x - q.x, z - q.z); if (gap < 4.2) x = clamp(x - Math.sign(q.x || 1) * (4.6 - gap) * 1.3, -HL - 3.2, HL + 3.2);      // no room in front: slide along the boards
+    P.set(x, 1.75, z); L.set(q.x, 1.2 + q.y, q.z); return { fov: 34, rate: 3.2 };
+  },
   /** Behind the ball for direct free kicks and penalties. */
   strike(s, t, w, P, L) { const b = s.at, a = s.aim(), d = s.pen ? 9.5 : 8; P.set(b.x - Math.cos(a) * d, s.pen ? 2.9 : 2.9, b.z - Math.sin(a) * d); L.set(b.x + Math.cos(a) * 14, s.pen ? 0.9 : 1.6, b.z + Math.sin(a) * 14); return { fov: s.pen ? 34 : 38, rate: 7 }; },
   keeper(s, t, w, P, L) { P.set(s.gx + Math.sign(s.gx) * 8, 3.3, 0); L.set(s.gx - Math.sign(s.gx) * 11, 0.7, 0); return { fov: 40, rate: 8 }; },

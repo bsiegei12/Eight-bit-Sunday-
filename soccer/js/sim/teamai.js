@@ -234,7 +234,7 @@ function attackTasks(m, team, outfield, bx, bz) {
       const d = dist(p.x, p.z, c.x, c.z);
       if (front > 0 && x > line - 13 && x < line + 1 && line < HL - 13 && d < 42 && x > cx - 8) {
         const want = front * (0.5 + team.tactics.tempo * 0.6 + team.mood * 0.3) * lerp(0.6, 1.3, skill(p.data.positioning));
-        if (m.rng.chance(want * 0.4)) {
+        if (m.rng.chance(want * 0.5)) {
           const lane = p.z * dir, inner = clamp(lane * 0.62 + m.rng.range(-5, 5), -20, 20);
           k.run = { kind: 'behind', x: clamp(line + 17, 0, HL - 5) * dir, z: inner * dir, until: m.time + m.rng.range(1.7, 2.8) };
           if (++runs >= 4) break;
