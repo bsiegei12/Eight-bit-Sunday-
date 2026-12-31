@@ -45,7 +45,7 @@ class Mesher {
 const SPONSORS = [['KORVO TYRES', '#ffcf33', '#17181c'], ['BRIGHTFERN TEA', '#0f5b43', '#f5efdc'], ['EIGHT-BIT SUNDAY', '#ff4b2b', '#fff6e4'], ['OAKHOLLOW BANK', '#1d2f6f', '#ffffff'], ['ZIPPLE', '#f4f1e8', '#e2356b'], ['NIMBUS & SON', '#23262e', '#8fe3ff'], ['PADDLEWICK TOOLS', '#d9e021', '#1b1d22'], ['MOONCRATE', '#5a2ec4', '#ffe9a8']];
 function boardTexture() {
   const c = document.createElement('canvas'); c.width = 4096; c.height = 64; const g = c.getContext('2d'), w = 4096 / SPONSORS.length;
-  SPONSORS.forEach(([t, bg, fg], i) => { g.fillStyle = bg; g.fillRect(i * w, 0, w + 1, 64); g.fillStyle = fg; g.font = `800 50px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, (i + 0.5) * w, 34, w - 40); });
+  SPONSORS.forEach(([t, bg, fg], i) => { g.fillStyle = bg; g.fillRect(i * w, 0, w + 1, 64); g.fillStyle = fg; g.font = `800 condensed 50px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, (i + 0.5) * w, 34, w - 40); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
 

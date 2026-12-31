@@ -440,7 +440,7 @@ export function keeperContact(m, p) {
   if (held) { m.keeperGather(p); return; }
   pushAway(m, p, A, a, hit, rel, stretch);
   b.kickId++;
-  if (m.lastShot) m.savedShot = { ...m.lastShot, at: m.time };
+  if (m.lastShot) { m.savedShot = m.lastShot; m.savedShot.at = m.time; }
   m.passTo = null; m.lastShot = null;
   m.emit('touch', { p, hard: rel });
 }

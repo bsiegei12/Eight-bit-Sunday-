@@ -4,7 +4,7 @@ import { ATLAS } from './rig.js';
 import { SKIN } from '../data/teams.js';
 import { hashString } from '../core/math.js';
 
-export const FONT = '"Barlow Condensed", "Arial Narrow", "Roboto Condensed", Impact, sans-serif';
+export const FONT = 'Archivo, "Arial Narrow", "Roboto Condensed", Arial, sans-serif';
 
 export function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k)));
@@ -45,7 +45,7 @@ export function paintCrest(g, team, cx, cy, s) {
 }
 
 const label = (g, txt, x, y, px, col, max, edge) => {
-  g.font = `800 ${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `800 condensed ${px}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   if (edge) { g.lineWidth = px * 0.09; g.lineJoin = 'round'; g.strokeStyle = edge; g.strokeText(txt, x, y, max); }
   g.fillStyle = col; g.fillText(txt, x, y, max);
 };
