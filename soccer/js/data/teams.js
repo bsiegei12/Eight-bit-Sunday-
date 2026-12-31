@@ -2,6 +2,8 @@
 // seeds so every player keeps the same face, name and ratings between sessions.
 import { RNG, clamp, hashString } from '../core/math.js';
 import { NAME_POOLS } from './names.js';
+import { makeAttributes, headline, overall } from './ratings.js';
+export { overall };
 
 // [id, name, short, tier, strength, formation, style, stadium, capacity, kits[home, away], mix of name pools]
 // kit: [pattern, primary, secondary, shorts, socks, number colour]
@@ -32,72 +34,13 @@ const CLUBS = [
   ['red', 'Redfern Wanderers', 'RED', 2, 71, '4-2-3-1', 'balanced', 'Redfern Oval', 15000, [['sleeves', '#d2342b', '#1c1f26', '#1c1f26', '#d2342b', '#ffffff'], ['plain', '#8fd3c8', '#1c1f26', '#1c1f26', '#8fd3c8', '#1c1f26']], ['isles', 'levant', 'east']],
 ];
 
-export const ATTRS = ['acceleration', 'sprint', 'finishing', 'shotPower', 'longShots', 'shortPass', 'longPass', 'vision', 'crossing', 'curve',
-  'dribbling', 'ballControl', 'agility', 'balance', 'tackling', 'marking', 'interceptions', 'heading', 'strength', 'stamina', 'jumping', 'aggression', 'composure', 'positioning',
-  'gkDiving', 'gkHandling', 'gkReflexes', 'gkPositioning', 'gkKicking'];
-
-// Offsets from a player's overall for each position, in ATTRS order (outfield attributes only).
-const PROFILE = {
-  //     acc spr fin pow lng shp lgp vis cro cur dri ctl agi bal tac mrk int hea str sta jum agg com pos
-  CB: [-10, -8, -38, -18, -32, -8, -10, -18, -30, -30, -20, -10, -16, -12, 3, 3, 2, 2, 5, -4, 2, 3, -4, -28],
-  LB: [3, 4, -26, -10, -18, -3, -5, -9, 1, -6, -4, -3, 1, 0, -1, -2, -1, -12, -6, 5, -4, -1, -5, -12],
-  RB: [3, 4, -26, -10, -18, -3, -5, -9, 1, -6, -4, -3, 1, 0, -1, -2, -1, -12, -6, 5, -4, -1, -5, -12],
-  CDM: [-7, -7, -20, -3, -8, 2, 1, -2, -14, -12, -7, 0, -6, -3, 2, 1, 3, -5, 2, 4, -3, 3, 1, -12],
-  CM: [-5, -6, -11, -2, -3, 4, 3, 3, -5, -5, 0, 3, -1, 0, -8, -9, -5, -14, -5, 5, -9, -4, 2, -3],
-  CAM: [0, -2, -3, -2, 0, 4, 1, 5, 0, 2, 4, 5, 4, 3, -28, -30, -22, -20, -13, -2, -14, -14, 3, 2],
-  LM: [4, 4, -7, -2, -4, 1, -1, 0, 3, 1, 3, 3, 4, 3, -20, -22, -18, -20, -12, 3, -12, -10, -1, 0],
-  RM: [4, 4, -7, -2, -4, 1, -1, 0, 3, 1, 3, 3, 4, 3, -20, -22, -18, -20, -12, 3, -12, -10, -1, 0],
-  LW: [6, 6, -1, 0, -2, -1, -5, 0, 1, 2, 5, 4, 6, 3, -34, -36, -30, -22, -14, -1, -12, -16, 0, 2],
-  RW: [6, 6, -1, 0, -2, -1, -5, 0, 1, 2, 5, 4, 6, 3, -34, -36, -30, -22, -14, -1, -12, -16, 0, 2],
-  ST: [1, 2, 5, 3, 0, -7, -16, -6, -16, -4, 0, 2, 0, 0, -44, -44, -40, 0, 1, -2, 1, -10, 3, 6],
-};
-// Which attributes matter to the overall in each position.
-const WEIGHTS = {
-  GK: { gkDiving: 0.24, gkHandling: 0.2, gkReflexes: 0.28, gkPositioning: 0.2, gkKicking: 0.08 },
-  CB: { tackling: 0.24, marking: 0.22, interceptions: 0.16, heading: 0.12, strength: 0.12, shortPass: 0.06, sprint: 0.05, composure: 0.03 },
-  LB: { tackling: 0.18, marking: 0.12, interceptions: 0.12, sprint: 0.12, acceleration: 0.1, crossing: 0.12, stamina: 0.1, shortPass: 0.08, ballControl: 0.06 },
-  CDM: { interceptions: 0.18, tackling: 0.18, marking: 0.1, shortPass: 0.17, longPass: 0.1, stamina: 0.09, strength: 0.06, ballControl: 0.1, vision: 0.02 },
-  CM: { shortPass: 0.2, longPass: 0.13, vision: 0.14, ballControl: 0.15, dribbling: 0.08, stamina: 0.09, positioning: 0.06, longShots: 0.06, interceptions: 0.05, composure: 0.04 },
-  CAM: { shortPass: 0.18, vision: 0.17, ballControl: 0.16, dribbling: 0.15, positioning: 0.09, finishing: 0.09, longShots: 0.07, agility: 0.05, composure: 0.04 },
-  LM: { dribbling: 0.17, ballControl: 0.14, crossing: 0.13, shortPass: 0.13, acceleration: 0.09, sprint: 0.09, vision: 0.08, stamina: 0.07, finishing: 0.05, positioning: 0.05 },
-  LW: { dribbling: 0.19, ballControl: 0.15, finishing: 0.12, positioning: 0.1, acceleration: 0.1, sprint: 0.1, crossing: 0.09, shortPass: 0.08, vision: 0.07 },
-  ST: { finishing: 0.24, positioning: 0.16, shotPower: 0.1, heading: 0.1, ballControl: 0.11, dribbling: 0.08, strength: 0.06, sprint: 0.06, composure: 0.05, longShots: 0.04 },
-};
-WEIGHTS.RB = WEIGHTS.LB; WEIGHTS.RM = WEIGHTS.LM; WEIGHTS.RW = WEIGHTS.LW;
-
-export function overall(p, pos = p.pos) {
-  let s = 0; const w = WEIGHTS[pos];
-  for (const k in w) s += p[k] * w[k];
-  return Math.round(s);
-}
-/** The six headline numbers shown on player cards. */
-export function faceStats(p) {
-  const avg = (...k) => Math.round(k.reduce((a, x) => a + p[x], 0) / k.length);
-  if (p.pos === 'GK') return { DIV: p.gkDiving, HAN: p.gkHandling, KIC: p.gkKicking, REF: p.gkReflexes, SPD: avg('sprint', 'acceleration'), POS: p.gkPositioning };
-  return { PAC: avg('acceleration', 'sprint'), SHO: avg('finishing', 'shotPower', 'longShots'), PAS: avg('shortPass', 'longPass', 'vision', 'crossing'), DRI: avg('dribbling', 'ballControl', 'agility'), DEF: avg('tackling', 'marking', 'interceptions'), PHY: avg('strength', 'stamina', 'jumping', 'aggression') };
-}
-
-// Individual playing styles. Each has a real effect in the simulation (see player.js, kicks.js and playerai.js).
-export const STYLES = {
-  speedster: 'Speedster: quicker over the first ten metres.',
-  playmaker: 'Playmaker: tighter through balls and wider vision.',
-  poacher: 'Poacher: sharper first-time finishing in the box.',
-  targetman: 'Target man: wins headers and holds the ball up.',
-  finesse: 'Curler: bends finesse shots further.',
-  cannon: 'Cannon: hits power shots harder.',
-  wall: 'Ball winner: longer reach in the tackle.',
-  reader: 'Reader: steps in front of passes earlier.',
-  engine: 'Engine: tires slowly.',
-  trickster: 'Trickster: skill moves fool defenders for longer.',
-  crosser: 'Whipped crosser: more accurate deliveries.',
-  sweeper: 'Sweeper keeper: starts higher and rushes out early.',
-  cat: 'Shot stopper: reacts faster at close range.',
-};
+/** Kept for screens that want the old shape: headline numbers as an object. */
+export const faceStats = p => Object.fromEntries(headline(p));
 const STYLE_BY_POS = {
-  GK: ['sweeper', 'cat'], CB: ['wall', 'reader', 'targetman'], LB: ['speedster', 'engine', 'crosser'], RB: ['speedster', 'engine', 'crosser'],
-  CDM: ['wall', 'reader', 'engine'], CM: ['engine', 'playmaker', 'reader'], CAM: ['playmaker', 'trickster', 'finesse'],
+  GK: ['sweeper', 'cat', 'claimer'], CB: ['wall', 'reader', 'aerial', 'bruiser', 'slider'], LB: ['speedster', 'engine', 'crosser', 'slider'], RB: ['speedster', 'engine', 'crosser', 'slider'],
+  CDM: ['wall', 'reader', 'engine', 'switcher'], CM: ['engine', 'playmaker', 'reader', 'velcro', 'switcher'], CAM: ['playmaker', 'trickster', 'finesse', 'velcro', 'deadball'],
   LM: ['speedster', 'crosser', 'engine'], RM: ['speedster', 'crosser', 'engine'], LW: ['speedster', 'trickster', 'finesse'], RW: ['speedster', 'trickster', 'finesse'],
-  ST: ['poacher', 'targetman', 'cannon', 'speedster', 'finesse'],
+  ST: ['poacher', 'targetman', 'cannon', 'speedster', 'finesse', 'aerial'],
 };
 
 const SQUAD = ['GK', 'GK', 'CB', 'CB', 'CB', 'CB', 'LB', 'LB', 'RB', 'RB', 'CDM', 'CDM', 'CM', 'CM', 'CM', 'CAM', 'CAM', 'LM', 'RM', 'LW', 'RW', 'ST', 'ST', 'ST'];
@@ -110,34 +53,12 @@ function makePlayer(rng, id, pos, target, pools, number, starter) {
   const p = { id, first: rng.pick(pool.f), last: rng.pick(pool.l), nation: pool.n, pos, number };
   p.age = Math.round(clamp(rng.gauss(4.2) + (starter ? 26.5 : 23), 17, 37));
   p.foot = pos === 'LB' || pos === 'LM' ? (rng.chance(0.85) ? 'L' : 'R') : pos === 'LW' ? (rng.chance(0.4) ? 'L' : 'R') : rng.chance(0.2) ? 'L' : 'R';
-  p.weakFoot = clamp(Math.round(2.8 + rng.gauss(0.9)), 1, 5);
-  p.skill = clamp(Math.round((pos === 'GK' ? 1 : 'CB LB RB CDM'.includes(pos) ? 2.2 : 3.3) + rng.gauss(0.7)), 1, 5);
   const baseH = { GK: 190, CB: 187, ST: 183, CDM: 183 }[pos] ?? 178;
   p.height = Math.round(clamp(baseH + rng.gauss(5), 165, 202));
   p.build = clamp(rng.gauss(0.32), -1, 1);
-  const outfield = PROFILE[pos] || PROFILE.CB;
-  const gk = pos === 'GK';
-  ATTRS.forEach((a, i) => {
-    let v;
-    if (i >= 24) v = gk ? target + rng.gauss(3) + (a === 'gkKicking' ? -4 : 0) : rng.range(6, 15);
-    else if (gk) v = [48, 50, 14, 45, 14, target - 26, target - 24, target - 28, 14, 16, 18, target - 34, 52, 50, 18, 18, 26, 18, target - 12, 40, 68, 32, target - 10, 14][i] + rng.gauss(4);
-    else v = target + outfield[i] + rng.gauss(4.2);
-    p[a] = v;
-  });
-  // Body shape matters: tall players head and hold better, small players turn better.
-  if (!gk) {
-    const tall = (p.height - 181) / 10;
-    p.heading += tall * 5; p.strength += tall * 3 + p.build * 5; p.jumping += tall * 2;
-    p.agility -= tall * 5; p.balance -= tall * 6; p.acceleration -= tall * 2;
-  }
-  p.style = rng.pick(STYLE_BY_POS[pos]);
-  const boost = { speedster: ['acceleration', 'sprint'], playmaker: ['vision', 'longPass'], poacher: ['finishing', 'positioning'], targetman: ['heading', 'strength'], finesse: ['curve', 'longShots'], cannon: ['shotPower', 'longShots'], wall: ['tackling', 'aggression'], reader: ['interceptions', 'marking'], engine: ['stamina'], trickster: ['dribbling', 'agility'], crosser: ['crossing', 'curve'], sweeper: ['gkPositioning', 'gkKicking'], cat: ['gkReflexes', 'gkDiving'] }[p.style];
-  for (const b of boost) p[b] += 4;
-  // Pull the attributes that matter so the overall lands on the intended level, keeping the player's own shape.
-  const shift = target - overall(p);
-  for (const a of ATTRS) if (gk ? a.startsWith('gk') : !a.startsWith('gk')) p[a] += shift;
-  for (const a of ATTRS) p[a] = Math.round(clamp(p[a], 5, 97));
-  p.ovr = overall(p);
+  p.styles = [rng.pick(STYLE_BY_POS[pos])]; p.alt = [];
+  p.ovr = Math.round(clamp(target, 48, 94));
+  Object.assign(p, makeAttributes({ seed: `original-${id}`, pos, ovr: p.ovr, age: p.age, height: p.height, styles: p.styles }));
   const growth = p.age < 29 ? Math.max(0, (28 - p.age) * 1.35 + rng.gauss(3)) : 0;
   p.potential = Math.round(clamp(p.ovr + growth, p.ovr, 95));
   p.look = {

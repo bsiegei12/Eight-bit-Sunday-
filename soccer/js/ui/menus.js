@@ -7,7 +7,7 @@ import { store, DEFAULTS } from '../core/store.js';
 import { MATCH_BUTTONS, DEFAULT_KEYS, DEFAULT_PAD, keyName } from '../input/input.js';
 import { TEAMS, teamById, bestAwayKit, kitsClash } from '../data/teams.js';
 import { FORMATION_NAMES, familiarity } from '../data/formations.js';
-import { DIFFICULTY } from '../sim/constants.js';
+import { LEVELS as DIFFICULTY } from '../sim/difficulty.js';
 import { CAMERAS } from '../render/cameras.js';
 import { TIMES } from '../render/stadium.js';
 import { clamp } from '../core/math.js';

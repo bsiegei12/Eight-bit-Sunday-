@@ -47,7 +47,7 @@ const FAMILY = {
   RW: { RW: 1, RM: 0.97, LW: 0.95, LM: 0.92, ST: 0.9, CAM: 0.9 },
   ST: { ST: 1, CAM: 0.88, LW: 0.88, RW: 0.88 },
 };
-export const familiarity = (have, want) => FAMILY[have]?.[want] ?? (have === 'GK' || want === 'GK' ? 0.35 : 0.74);
+export const familiarity = (have, want, alt) => (alt && alt.includes(want) ? Math.max(0.96, FAMILY[have]?.[want] ?? 0) : FAMILY[have]?.[want] ?? (have === 'GK' || want === 'GK' ? 0.35 : 0.74));
 
 /** Pick the best eleven for a formation, then a bench ordered by quality with a spare keeper first. */
 export function pickLineup(players, formation) {
@@ -60,7 +60,7 @@ export function pickLineup(players, formation) {
     let best = null, bs = -1;
     for (const p of players) {
       if (used.has(p.id)) continue;
-      const v = p.ovr * familiarity(p.pos, slots[i].pos);
+      const v = p.ovr * familiarity(p.pos, slots[i].pos, p.alt);
       if (v > bs) { bs = v; best = p; }
     }
     used.add(best.id); xi[i] = best;
@@ -70,4 +70,4 @@ export function pickLineup(players, formation) {
   const bench = [...(gk ? [gk] : []), ...rest.filter(p => p !== gk && p.pos !== 'GK').slice(0, 8)];
   return { xi, bench };
 }
-const scarcity = (players, pos) => 1 / (1 + players.filter(p => familiarity(p.pos, pos) > 0.93).length);
+const scarcity = (players, pos) => 1 / (1 + players.filter(p => familiarity(p.pos, pos, p.alt) > 0.93).length);

@@ -91,9 +91,17 @@ export function laneBlock(opps, ax, az, bx, bz, ballSpeed = 15) {
 }
 
 export function findPassTarget(m, p, dx, dz, power, kind) {
-  const team = p.team;
+  const help = p.controlled ? m.profile.user.pass : 0;
+  // With assistance on, a man standing offside is only picked when there is nobody else in that direction.
+  if (help > 0.55 && m.rules.offside) { const q = choosePassTarget(m, p, dx, dz, power, kind, true, 0); if (q) return q; }
+  const q = choosePassTarget(m, p, dx, dz, power, kind, false, 0);
+  // Nobody there at all: a beginner did not mean to give it away, so look further round for the best man who is free.
+  return q || (help > 0.5 ? choosePassTarget(m, p, dx, dz, power, kind, m.rules.offside, (help - 0.5) * 2) : null);
+}
+function choosePassTarget(m, p, dx, dz, power, kind, onside, wide) {
+  const team = p.team, help = p.controlled ? m.profile.user.pass : 0.4;                      // passing assistance: a wider cone, and safer choices
   const wanted = kind === 'short' ? lerp(9, 34, power) : kind === 'through' ? lerp(12, 34, power) : lerp(18, 52, power);
-  let best = null, bs = 1.55;
+  let best = null, bs = wide ? 4 : 1.55;
   for (const q of team.active) {
     if (q === p || (q.isGK && kind !== 'short')) continue;
     const lead = kind === 'through' ? 0.5 : 0.25;
@@ -101,12 +109,12 @@ export function findPassTarget(m, p, dx, dz, power, kind) {
     const d = Math.hypot(qx, qz);
     if (d < 2.2) continue;
     const ang = Math.abs(angleDiff(Math.atan2(dz, dx), Math.atan2(qz, qx)));
-    if (ang > (kind === 'short' ? 0.95 : 0.85)) continue;
-    let s = (ang / 0.42) ** 1.5 * 0.62;
-    s += Math.abs(d - wanted) / 26 * 0.7;
-    if (kind !== 'lob') s += laneBlock(team.opp.active, p.x, p.z, q.x + q.vx * 0.4, q.z + q.vz * 0.4) * 0.28;
+    if (ang > (wide ? lerp(1.2, 2.3, wide) : (kind === 'short' ? 0.95 : 0.85) * lerp(0.8, 1.3, help))) continue;
+    let s = wide ? ang * 0.8 : (ang / lerp(0.36, 0.52, help)) ** 1.5 * 0.62;
+    s += Math.abs(d - wanted) / 26 * lerp(0.8, 0.5, help);
+    if (kind !== 'lob') s += laneBlock(team.opp.active, p.x, p.z, q.x + q.vx * 0.4, q.z + q.vz * 0.4) * lerp(0.12, 0.62, help);
     if (q.isGK) s += 0.45;
-    if (q.offside) s += 0.35;
+    if (q.offside || (q.x * team.dir > (team.offsideX || 99) + 0.15 && q.x * team.dir > 0)) { if (onside) continue; s += lerp(0.2, 0.75, help); }
     if (q.ai.run) s -= kind === 'short' ? 0.08 : 0.26;
     if (kind === 'through') s -= clamp((q.x - p.x) * team.dir / 30, -0.3, 0.3);
     if (s < bs) { bs = s; best = q; }
@@ -160,8 +168,8 @@ function errorScale(m, p, spec) {
   e += clamp01((off - 0.5) / 1.6) * 0.9;                          // striking across the body
   e += pressureOn(p) * lerp(0.75, 0.3, skill(p.data.composure));
   e += clamp01((p.speed - 4.5) / 4.5) * 0.45;
-  if (spec.first) e += lerp(0.7, 0.2, skill(p.data.ballControl));
-  if (spec.weak) e += (5 - p.data.weakFoot) * 0.13;
+  if (spec.first) e += lerp(0.9, 0.32, skill(p.data.ballControl) * 0.5 + skill(p.data.reactions) * 0.5);
+  if (spec.weak) e += (1 - p.data.weakFoot / 99) * 0.72;
   e += (1 - p.fitness) * 0.5;
   return e * (spec.set ? 0.8 : 1);
 }
@@ -184,7 +192,7 @@ export function chooseFoot(p, b, spec) {
  */
 export function executeKick(m, p, spec) {
   const b = m.ball, rng = m.rng, d = p.data, team = p.team;
-  const diff = team.human ? null : m.difficulty;
+  const err = m.errors(p);
   const x0 = b.x, z0 = b.z, y0 = Math.max(b.y, BALL_R);
   const f = chooseFoot(p, b, spec); spec.weak = f.weak; p.lastTouchFoot = f.foot;
   const es = errorScale(m, p, spec);
@@ -192,18 +200,18 @@ export function executeKick(m, p, spec) {
   let v, target = spec.target ?? null, aim = null, shot = null;
 
   if (kind === 'shot' || kind === 'finesse' || kind === 'power' || kind === 'chip' || (kind === 'header' && spec.goal)) {
-    shot = shotLaunch(m, p, spec, es * (diff ? diff.shotErr : 1), x0, y0, z0, f.foot);
+    shot = shotLaunch(m, p, spec, es * err.shot, x0, y0, z0, f.foot);
     v = shot.v;
   } else {
-    const passMul = diff ? diff.passErr : 1;
+    const passMul = err.pass * (spec.set && p.traits.has('deadball') ? 0.6 : 1);
     if (kind === 'short' || kind === 'through') {
       if (!target && spec.auto !== false) target = findPassTarget(m, p, spec.ax, spec.az, spec.power, kind);
       aim = spec.point ?? (target ? leadPoint(p, target, kind, team, spec.power) : { x: x0 + spec.ax * lerp(10, 32, spec.power), z: z0 + spec.az * lerp(10, 32, spec.power) });
       const D = Math.max(1.5, Math.hypot(aim.x - x0, aim.z - z0));
-      const arrive = arriveSpeed(kind, D) * (team.human ? lerp(0.92, 1.12, spec.power) : 1);
+      const arrive = arriveSpeed(kind, D) * (p.controlled ? lerp(lerp(0.86, 1.2, spec.power), 1.02, m.profile.user.pass) : 1) * (spec.firm ? 1.22 : 1);
       const cap = spec.throwin ? 15 : lerp(23, 28, skill(d.shortPass));
       let sp = clamp(rollSpeedFor(D, arrive), 7, cap);
-      const q = kind === 'through' ? skill(d.vision) * 0.5 + skill(d.shortPass) * 0.5 + (d.style === 'playmaker' ? 0.12 : 0) : skill(d.shortPass);
+      const q = kind === 'through' ? skill(d.vision) * 0.5 + skill(d.shortPass) * 0.5 + (p.traits.has('playmaker') ? 0.12 : 0) : skill(d.shortPass);
       const sig = lerp(0.062, 0.013, q) * es * passMul;
       const az = Math.atan2(aim.z - z0, aim.x - x0) + rng.gauss(sig);
       sp *= 1 + rng.gauss(lerp(0.07, 0.02, q) * es * passMul);
@@ -222,7 +230,9 @@ export function executeKick(m, p, spec) {
       // Cushioned or cleared header
       if (!target && !spec.clear) target = findPassTarget(m, p, spec.ax, spec.az, 0.1, 'short');
       const D = target ? clamp(Math.hypot(target.x - x0, target.z - z0), 4, 18) : 16;
-      const az0 = target ? Math.atan2(target.z + target.vz * 0.6 - z0, target.x + target.vx * 0.6 - x0) : Math.atan2(spec.az, spec.ax);
+      let az0 = target ? Math.atan2(target.z + target.vz * 0.6 - z0, target.x + target.vx * 0.6 - x0) : Math.atan2(spec.az, spec.ax);
+      // Under the crossbar with a striker on his back, a defender puts it behind for a corner.
+      if (spec.clear && !p.controlled && x0 * -team.dir > HL - 9 && Math.abs(z0) > 1 && pressureOn(p) > 0.25 && rng.chance(0.6)) az0 = Math.atan2(Math.sign(z0) * 1.2, -team.dir);
       const az = az0 + rng.gauss(lerp(0.2, 0.06, skill(d.heading)) * es);
       const sp = spec.clear ? lerp(11, 16, skill(d.heading)) : clamp(5 + D * 0.55, 7, 14);
       const el = spec.clear ? 0.6 : D > 9 ? 0.28 : -0.05;
@@ -247,7 +257,7 @@ export function executeKick(m, p, spec) {
         side = f.foot * lerp(10, 34, skill(d.curve));
         back = 12;
       } else if (D < 16) el = 0.78;
-      const q = wide ? skill(d.crossing) + (d.style === 'crosser' ? 0.12 : 0) : kind === 'punt' ? skill(d.gkKicking) : skill(d.longPass);
+      const q = wide ? skill(d.crossing) + (p.traits.has('crosser') ? 0.12 : 0) : kind === 'punt' ? skill(d.gkKicking) : skill(d.longPass) + (p.traits.has('switcher') ? 0.14 : 0);
       const sig = lerp(0.085, 0.022, clamp01(q)) * es * passMul;
       const a = rng.gauss(sig), l = 1 + rng.gauss(sig * 0.9);
       const ca = Math.cos(a), sa = Math.sin(a), ex = (aim.x - x0) * l, ez = (aim.z - z0) * l;
@@ -292,21 +302,22 @@ function shotLaunch(m, p, spec, es, x0, y0, z0, foot) {
   let sp, back = 6, side = 0, acc;
   const close = clamp01((22 - dist) / 14);
   const base = lerp(skill(d.longShots), skill(d.finishing), close);
-  acc = base;
-  if (spec.kind === 'header') { sp = lerp(11, 17, skill(d.heading)) * lerp(0.8, 1, pw); acc = skill(d.heading); back = 0; if (spec.tz === undefined) ty = lerp(0.3, 1.8, pw); }
+  acc = spec.pen ? skill(d.penalties) * 0.75 + skill(d.composure) * 0.25 : spec.set ? skill(d.freeKicks) + (p.traits.has('deadball') ? 0.1 : 0) : spec.first && y0 > 0.38 ? base * 0.45 + skill(d.volleys) * 0.55 : base;
+  if (spec.kind === 'header') { sp = lerp(11, 17, skill(d.heading)) * lerp(0.8, 1, pw) * (p.traits.has('aerial') ? 1.12 : 1); acc = skill(d.heading); back = 0; if (spec.tz === undefined) ty = lerp(0.3, 1.8, pw); }
   else if (spec.kind === 'finesse') {
-    sp = lerp(18.5, 23.5, sh) * lerp(0.88, 1.04, pw); side = foot * lerp(26, 62, skill(d.curve)) * (d.style === 'finesse' ? 1.2 : 1); acc = base * 0.7 + skill(d.curve) * 0.4; back = 10;
+    sp = lerp(18.5, 23.5, sh) * lerp(0.88, 1.04, pw); side = foot * lerp(26, 62, skill(d.curve)) * (p.traits.has('finesse') ? 1.2 : 1); acc = acc * 0.7 + skill(d.curve) * 0.4; back = 10;
     ty = Math.min(ty, 2.05);
-  } else if (spec.kind === 'power') { sp = lerp(29, 36, sh) * (d.style === 'cannon' ? 1.05 : 1); acc = base * 0.75; back = -4; ty = Math.min(ty, 1.9); }
+  } else if (spec.kind === 'power') { sp = lerp(29, 36, sh) * (p.traits.has('cannon') ? 1.06 : 1); acc = acc * 0.75; back = -4; ty = Math.min(ty, 1.9); }
   else if (spec.kind === 'chip') {
     const land = Math.max(5, dist + 0.8);
     const r = solveLoft(x0, y0, z0, x0 + (gx - x0) * land / dist, z0 + (tz * 0.6 - z0) * land / dist, 1.0, dist < 12 ? 0.95 : 0.78, 20, 0);
     jitter(r.v, rng, 0.05 * es, 0.045 * es);
     return { v: r.v, tz, ty: 1.4, dist };
-  } else sp = lerp(20.5, 30, sh) * lerp(0.74, 1.06, Math.min(pw, 0.9) / 0.9);
-  if (d.style === 'poacher' && spec.first) es *= 0.8;
-  if (dist > 19) es *= 1 + (dist - 19) * (spec.kind === 'finesse' ? 0.11 : 0.05);                          // range tells, most of all on a curled one
-  const spread = lerp(0.075, 0.024, clamp01(acc)) * es * (spec.kind === 'power' ? 1.15 : 1) * Math.max(dist, 7);
+  } else sp = lerp(20.5, 30, sh) * lerp(0.74, 1.06, Math.min(pw, 0.9) / 0.9) * (spec.first ? 0.93 : 1);
+  if (p.traits.has('poacher') && spec.first) es *= 0.8;
+  if (dist > 14) es *= 1 + (dist - 14) * (spec.kind === 'finesse' ? 0.075 : 0.05);                         // range tells, most of all on a curled one
+  if (spec.kind === 'header') es *= 1.75;                                                                  // nobody steers a header like a shot
+  const spread = lerp(0.092, 0.03, clamp01(acc)) * es * (spec.kind === 'power' ? 1.15 : 1) * Math.max(dist, 7);
   tz += rng.gauss(spread); ty += rng.gauss(spread * 0.62) + (es > 1.6 ? spread * 0.25 : 0);
   ty = Math.max(0.11, ty);
   return { v: solveShot(x0, y0, z0, gx, ty, tz, sp, back, side), tz, ty, dist };

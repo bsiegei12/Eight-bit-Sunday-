@@ -15,7 +15,7 @@ export function fieldValue(x, z) {
 }
 const lossCost = (x, z) => 0.007 + fieldValue(-x, z) * 0.5;
 
-const profile = (m, team) => team.human ? { react: 0.22, noise: 0.13, tempo: 1, tackle: 0.9, press: 0.9 } : m.difficulty;
+const profile = (m, team) => team.prof;
 
 /** Chance that a rolling pass from (x0,z0) to (x1,z1) gets there, given everyone's position and motion. */
 function passChance(m, p, q, x0, z0, x1, z1, race = false) {
@@ -60,7 +60,11 @@ export function onBall(m, p, dt) {
 }
 
 function decide(m, p, prof) {
-  const team = p.team, opp = team.opp, dir = team.dir, rng = m.rng, k = p.ai, tac = team.tactics;
+  const team = p.team, opp = team.opp, dir = team.dir, rng = m.rng, k = p.ai, tac = team.tactics, role = p.role;
+  // Simple sides only see simple things: each idea occurs to them, or it does not.
+  const sees = (need, often = 1) => prof.wit >= 1 || rng.chance(clamp01((prof.wit - need) * 2 + 0.25) * often);
+  // Player Career: the man you control has asked for the ball.
+  const ask = team.wants && m.time < team.wants.until && team.wants.p !== p && team.wants.p.active ? team.wants : null;
   const X = p.x * dir, Z = p.z * dir;
   const N = u => u * (1 + rng.gauss(prof.noise)) + rng.gauss(prof.noise * 0.012);
   const press = pressureOn(p);
@@ -94,7 +98,7 @@ function decide(m, p, prof) {
   dU = N(dU);
   // With grass in front of him a player keeps running; after a while he looks to move it on.
   const room = bestD && bestD.margin > 0.3 && bestD.ux * dir > 0.3 ? 0.014 : 0.004;
-  let best = { u: dU + room * (1 - press) - Math.max(0, p.ownTime - 3) * 0.002, type: 'carry' };
+  let best = { u: dU + room * (1 - press) * (1 + role.drib * 0.5) - Math.max(0, p.ownTime - 3) * 0.002, type: 'carry' };
 
   // --- shoot
   const toGoal = Math.hypot(HL - X, Z);
@@ -107,12 +111,12 @@ function decide(m, p, prof) {
     let sight = 1;
     for (const o of opp.active) { if (o.isGK) continue; const s = segDist(o.x, o.z, p.x, p.z, HL * dir, 0); if (s.t < 0.6) sight = Math.min(sight, clamp01((s.d - 0.5) / 1.4)); }
     const tempt = toGoal < 27 ? sight * lerp(0.05, 0.13, skill(p.data.longShots)) * (1 - press * 0.6) * (0.7 + Math.min(team.moveT || 0, 15) / 30) : 0;
-    const u = N(xg * 1.15 + tempt + (toGoal < 18 ? 0.02 : 0) + team.mood * 0.012);
+    const u = N(xg * 1.25 + tempt * 1.2 * (1 + role.shoot * 0.4) + (toGoal < 18 ? 0.02 : 0) + team.mood * 0.012 + role.shoot * 0.006 + (ask?.kind === 'shoot' ? 0.07 : 0));
     if (u > best.u) best = { u, type: 'shoot', xg };
   }
 
   // --- pass
-  if (settled) {
+  if (settled || ask) {
     for (const q of team.active) {
       if (q === p) continue;
       const D = dist(p.x, p.z, q.x, q.z);
@@ -128,12 +132,15 @@ function decide(m, p, prof) {
         const gain = fieldValue(lx, lz) * lerp(0.72, 1.08, clamp01(open / 5)) + ahead(lx, press > 0.4 ? 0.2 : 0.6) + 0.011 * clamp01((open - 4.5) / 9);
         let u = r.P * gain - (1 - r.P) * lossCost(lx, lz);
         if (q === m.lastPasser && p.ownTime < 1.2 && lx < X) u -= 0.003;              // avoid aimless ping-pong
+        if (tac.build !== undefined) u += (D < 18 ? 1 : -1) * (0.5 - tac.build) * 0.0016;
         u = N(u);
+        if (ask && ask.p === q && ask.kind !== 'shoot') u += (r.P > 0.42 ? 0.035 : 0.004) * (ask.kind === 'short' ? 1 : 0.6);
         if (u > best.u + 0.0012 * (1 - press)) best = { u, type: 'short', q, P: r.P };
       }
       // Through ball for a runner or into open grass
       const x = q.x * dir;
-      if (!q.isGK && x > X - 6 && D < 36 && (q.ai.run || (q.slot.line === 'att' && x > 0))) {
+      const wanted = ask && ask.p === q && ask.kind === 'through';
+      if (!q.isGK && x > X - 6 && D < 36 && (q.ai.run || wanted || (q.slot.line === 'att' && x > 0)) && (wanted || sees(0.3))) {
         for (const pw of [0.25, 0.75]) {
           const L = leadPoint(p, q, 'through', team, pw);
           const lx = L.x * dir, lz = L.z * dir;
@@ -142,21 +149,23 @@ function decide(m, p, prof) {
           // Then it is a foot race: the runner is already moving, the defender still has to turn.
           let o1 = 9; for (const o of opp.active) o1 = Math.min(o1, o.timeTo(L.x, L.z, 0.8) + (o.isGK ? 0 : 0.25));
           const P = r.P * clamp01(0.62 + (o1 - Math.max(r.T, q.timeTo(L.x, L.z, 0.7))) * 0.75) * lerp(0.7, 1, skill(p.data.vision));
-          const u = N(P * (fieldValue(lx, lz) * 1.12 + ahead(lx)) - (1 - P) * lossCost(lx, lz) * 0.9);
+          const u = N(P * (fieldValue(lx, lz) * 1.12 + ahead(lx)) * (1 + role.risk * 0.12) - (1 - P) * lossCost(lx, lz) * (0.9 - role.risk * 0.25)) + (wanted && P > 0.25 ? 0.04 : 0);
           if (u > best.u + 0.001) best = { u, type: 'through', q, pw, P };
         }
       }
       // Lofted switch or ball over the top
-      if (D > 22 && !q.isGK) {
+      const over = ask && ask.p === q && ask.kind === 'lob';
+      if ((D > 22 || (over && D > 12)) && !q.isGK && (over || sees(0.45))) {
         const T = 1.1 + D * 0.028, tx = q.x + q.vx * T * 0.7 + dir, tz = clamp(q.z + q.vz * T * 0.7, -HW + 1, HW - 1);
         let o1 = 9; for (const o of opp.active) o1 = Math.min(o1, o.timeTo(tx, tz, 0.8));
         const P = clamp01(0.4 + clamp(o1 - Math.max(T, q.timeTo(tx, tz, 0.8)), -1, 1) * 0.55) * lerp(0.62, 0.95, skill(p.data.longPass)) * (press > 0.5 ? 0.8 : 1);
         const u = N(P * (fieldValue(tx * dir, tz * dir) + ahead(tx * dir) + 0.013 * clamp01((roomAt(opp, tx, tz, dir) - 5) / 9)) - (1 - P) * lossCost(tx * dir, tz * dir) * 0.8);
-        if (u > best.u + 0.005) best = { u, type: 'lob', q, P };
+        const v = u + (over ? 0.04 : 0) + ((tac.build ?? 0.5) - 0.5) * 0.007 + role.risk * 0.002;
+        if (v > best.u + 0.005) best = { u: v, type: 'lob', q, P };
       }
     }
     // Cross
-    if (inCrossZone(p) && X > HL - 27) {
+    if (inCrossZone(p) && X > HL - 27 && (sees(0.2) || X > HL - 9)) {
       let win = 0;
       for (const [sx, sz] of [[46, Math.sign(Z) * 3], [44, 0], [46, -Math.sign(Z) * 5]]) {
         let a = 9, d = 9;
@@ -176,8 +185,8 @@ function decide(m, p, prof) {
   if (best.type === 'carry') {
     // Take a man on when there is one in the way and the feet to do it.
     const o = nearestAhead(p);
-    if (o && o.d < 2.6 && o.d > 1.2 && p.data.dribbling > 70 && X > -5 && rng.chance(lerp(0.02, 0.2, skill(p.data.dribbling)) * (p.data.style === 'trickster' ? 1.7 : 1))) {
-      const t = rng.weighted(['stepover', 'roll', 'roulette', 'dragback'], x => ({ stepover: 4, roll: 3, roulette: p.data.skill >= 4 ? 2 : 0, dragback: 1 })[x]);
+    if (o && o.d < 2.6 && o.d > 1.2 && p.data.dribbling > 70 && X > -5 && (team.human || prof.wit > 0.3) && rng.chance(lerp(0.02, 0.2, skill(p.data.dribbling)) * (p.traits.has('trickster') ? 1.7 : 1) * (1 + role.drib * 0.5))) {
+      const t = rng.weighted(['stepover', 'roll', 'roulette', 'dragback'], x => ({ stepover: 4, roll: 3, roulette: p.data.skill >= 72 ? 2 : 0, dragback: 1 })[x]);
       if (t === 'dragback' && X > HL - 20) return;
       beginSkill(m, p, t, o.side > 0 ? -1 : 1);
     }
@@ -215,12 +224,12 @@ export function aiShoot(m, p, xg, first = false) {
   let kind = 'shot';
   if (!first) {
     if (gk && D < 19 && D > 7 && Math.abs(gk.x - HL * dir) > 7.5 && dist(gk.x, gk.z, p.x, p.z) > 4) kind = 'chip';
-    else if (D > 16 && D < 25 && rng.chance(p.data.style === 'finesse' ? 0.55 : 0.28)) kind = 'finesse';
-    else if (D > 21 && pressureOn(p) < 0.1 && rng.chance(p.data.style === 'cannon' ? 0.4 : 0.15)) kind = 'power';
+    else if (D > 16 && D < 25 && rng.chance(p.traits.has('finesse') ? 0.55 : 0.28)) kind = 'finesse';
+    else if (D > 21 && pressureOn(p) < 0.1 && rng.chance(p.traits.has('cannon') ? 0.4 : 0.15)) kind = 'power';
   }
   const tz = side * rng.range(2.1, 3.15), ty = low ? rng.range(0.25, 0.7) : rng.range(1.1, 2.0);
   const l = Math.hypot(HL * dir - p.x, tz - p.z);
-  const spec = { kind, ax: (HL * dir - p.x) / l, az: (tz - p.z) / l, power: clamp(0.45 + D / 45, 0, 0.8), tz, ty };
+  const spec = { kind, ax: (HL * dir - p.x) / l, az: (tz - p.z) / l, power: clamp(0.32 + D / 44, 0, 0.8), tz, ty };
   if (first) { p.pending = { ...spec, expires: m.time + 0.7 }; return; }
   beginKick(m, p, spec);
 }
@@ -242,15 +251,20 @@ export function offBall(m, p, dt) {
   p.shielding = false;
   if (p.busy) return;
   const toBall = Math.atan2(b.z - p.z, b.x - p.x);
+  // Switched off for a moment: ambles, watches the ball, loses his man.
+  if (m.time < k.lapse && !team.hasBall && k.task !== 'chase') { p.move(k.hx - p.x, k.hz - p.z, dist(p.x, p.z, k.hx, k.hz) > 1 ? 1.9 : 0, false, toBall); return; }
   switch (k.task) {
     case 'chase': chase(m, p, prof); return;
     case 'press': press(m, p, prof, dt); return;
     case 'run': {
       const r = k.run;
       if (!r) break;
-      const x = p.x * dir, line = team.offsideX;
-      // Stay level with the last man until the ball is played, then go.
-      if (r.kind !== 'overlap' && x > line - 0.7 && !m.passTo) p.move(-dir * 0.1, r.z - p.z, p.vJog * 0.7, false, toBall);
+      const x = p.x * dir, line = team.offsideX, played = !!m.passTo && m.passTo.team === team;
+      // Stay level with the last man until the ball is played, then go. He needs room to stop from a sprint,
+      // and has to come back when the line steps up and leaves him the wrong side of it.
+      const room = lerp(0.6, 1.3, prof.support ?? 0.4) + Math.max(0, p.vx * dir) ** 2 / 26;
+      if (!played && x > line - 0.25) p.move(-dir, clamp((r.z - p.z) * 0.05, -0.4, 0.4), x > line + 1.5 ? p.vSprint * 0.85 : p.vJog, x > line + 1.5, x > line + 1.5 ? null : toBall);
+      else if (!played && x > line - room) p.move(-dir * 0.06, r.z - p.z, p.vJog * 0.75, false, toBall);
       else p.moveTo(r.x, r.z, p.vSprint, true);
       return;
     }
@@ -263,7 +277,8 @@ export function offBall(m, p, dt) {
       const tx = k.task === 'home' ? (k.tx || k.hx) : k.tx, tz = k.task === 'home' ? (k.tz || k.hz) : k.tz;
       const d = dist(p.x, p.z, tx, tz);
       const behind = (p.x - b.x) * dir > 2 && !team.hasBall;                             // caught upfield
-      const urgent = k.task === 'cover' ? d > 3 : k.task === 'mark' ? d > 4 : behind ? d > 14 : d > 16;
+      const off = team.hasBall && p.x * dir > team.offsideX + 0.4 && p.x * dir > 0;      // drifted offside: get back in play
+      const urgent = k.task === 'cover' ? d > 3 : k.task === 'mark' ? d > 4 : off ? d > 1.5 : behind ? d > 14 : d > 16;
       const pace = urgent && p.energy > 0.15 ? p.vSprint : d > 4 ? p.vJog : d > 1.4 ? 3.1 : 1.7;
       p.moveTo(tx, tz, pace, urgent, d < 7 ? toBall : null);
     }
@@ -295,7 +310,8 @@ function firstTimeChoice(m, p, prof) {
   const high = k.iY > 1.2;
   if (D < (high ? 14 : 19)) {
     const xg = expectedGoals(m, p, k.iX, k.iZ, high);
-    if (high || m.rng.chance(clamp(xg * 2.6 + pressureOn(p) * 0.3, 0.1, 0.9))) { aiShoot(m, p, xg, true); return; }
+    // Heading at goal from the edge of the area is a waste; nod it on instead.
+    if (m.rng.chance(high ? clamp((11.5 - D) / 5, 0.08, 0.92) : clamp(xg * 2.6 + pressureOn(p) * 0.3, 0.1, 0.9))) { aiShoot(m, p, xg, true); return; }
   }
   if (high || k.iY > 0.9) {
     const own = X < -HL + 28;
@@ -348,6 +364,7 @@ export function press(m, p, prof, dt, contain = false) {
     const segm = segDist(o.x, o.z, p.x, p.z, b.x, b.z);
     if (segm.d < 0.3 && segm.t < 0.8) rate *= 0.12;                                        // his body is in the way: do not dive in
     if (p.yellow) rate *= 0.75;
+    if (k.gap > 2.2 && exposed < 0.8) rate *= 0.35;                                         // told to stand off
     if (m.rng.chance(rate * dt)) { beginTackle(m, p); return; }
   }
   if (beaten && db > 1.3 && db < 2.5 && o.speed > 5) {

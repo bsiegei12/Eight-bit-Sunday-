@@ -2,7 +2,8 @@
 // cut to intros, set-piece cameras, celebrations and replays.
 import { store, DEFAULTS } from './core/store.js';
 import { clamp, clamp01, lerp } from './core/math.js';
-import { TICK, PITCH, DIFFICULTY } from './sim/constants.js';
+import { TICK, PITCH } from './sim/constants.js';
+import { LEVELS as DIFFICULTY } from './sim/difficulty.js';
 import { Match } from './sim/match.js';
 import { HumanController } from './sim/controller.js';
 import { teamById, TEAMS, kitTone } from './data/teams.js';

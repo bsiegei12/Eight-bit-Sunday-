@@ -21,7 +21,7 @@ export function computeIntercepts(m) {
     // Opponents need a moment to read a pass before they can set off to cut it out.
     let wait = 0;
     if (m.lastKickTeam && m.lastKickTeam !== p.team && m.passTo) {
-      const react = (p.team.human ? 0.2 : m.difficulty.react) + lerp(0.46, 0.2, skill(p.data.interceptions)) - (p.data.style === 'reader' ? 0.06 : 0);
+      const react = p.team.prof.react + lerp(0.46, 0.2, skill(p.data.interceptions) * 0.7 + skill(p.data.reactions) * 0.3) - (p.traits.has('reader') ? 0.06 : 0);
       wait = Math.max(0, react - (m.time - m.lastKickAt));
     }
     for (let i = 0; i < path.n; i++) {
@@ -71,6 +71,10 @@ export function teamThink(m, team) {
     if (!attacking && s.line === 'att') hx = Math.max(hx, lerp(hx, bx + 6, (s.pos === 'ST' ? 0.75 : 0.35) * (1 - Math.max(0, -ment) * 0.6)));
     if (!attacking) hz += team.adapt.flank * 3.5 * (1 - Math.abs(s.z) * 0.4);
     if (attacking && s.line === 'def' && Math.abs(s.z) > 0.6 && s.x > 0.03) hx += 5 + tac.width * 5 + ment * 3;    // full-backs join in
+    // What his role asks of him.
+    const r = p.role;
+    if (attacking) { hx += r.fwd * (s.line === 'def' ? 8 : 6); if (Math.abs(s.z) > 0.55) hz *= 1 + r.wide * (r.wide < 0 ? 0.42 : 0.12); else hz *= 1 + r.wide * 0.3; }
+    else { hx += r.fwd * 1.5 + r.press * 1.5; }
     k.hx = clamp(hx, -HL + 4, HL - 4) * dir; k.hz = clamp(hz, -HW + 1.8, HW - 1.8) * dir;
     k.markOf = null;
     if (!p.controlled) outfield.push(p);
@@ -89,7 +93,7 @@ function mood(m, team) {
   }
   if (team.active.length < 11) v -= 0.25;
   team.mood = clamp(v, -1, 1);
-  const A = team.adapt, S = team.opp.habits, strength = team.human ? 0.35 : m.difficulty.adapt;
+  const A = team.adapt, S = team.opp.habits, strength = team.prof.adapt;
   const tot = S.left + S.centre + S.right;
   // Habits are recorded in the attacking team's frame; its left is this team's right.
   A.flank = tot > 4 ? clamp((S.left - S.right) / tot, -1, 1) * strength : 0;
@@ -106,7 +110,7 @@ function defendTasks(m, team, outfield, bx) {
   const c = b.owner && b.owner.team === opp ? b.owner : b.held && b.held.team === opp ? b.held : null;
   const target = c || m.passTo && m.passTo.team === opp && m.passTo || nearestOpp(opp, b);
   const loose = !c;
-  for (const p of outfield) { p.ai.task = 'home'; p.pressing = false; }
+  for (const p of outfield) { p.ai.task = 'home'; p.pressing = false; if (team.prof.lapse && !(m.time < p.ai.lapse) && m.rng.chance(team.prof.lapse * 0.1)) p.ai.lapse = m.time + m.rng.range(0.7, 1.7); }
 
   // A loose ball: the fastest man goes, unless the keeper or the human is clearly better placed.
   let free = outfield.slice(), chasing = false;
@@ -126,19 +130,20 @@ function defendTasks(m, team, outfield, bx) {
     const cost = p => {
       const goalSide = (p.x - target.x) * dir < 0.6 ? 0 : 0.9;                   // already beaten
       const line = p.slot.line === 'def' && target.x * dir > -12 ? 0.55 : 0;       // centre-backs do not chase into midfield
-      return p.timeTo(px, pz, 0.5) + goalSide + line + (p.energy < 0.25 ? 0.4 : 0);
+      return p.timeTo(px, pz, 0.5) + goalSide + line + (p.energy < 0.25 ? 0.4 : 0) - p.role.press * 0.3 + (m.time < p.ai.lapse ? 0.8 : 0);
     };
     const human = team.active.find(p => p.controlled && !p.isGK);
-    const humanOn = human && dist(human.x, human.z, target.x, target.z) < 7;
+    // The human has him, as long as he is close and between the man and the goal. Once beaten, a team-mate steps in.
+    const humanOn = human && dist(human.x, human.z, target.x, target.z) < lerp(6.5, 3.2, m.profile.user.help) && (human.x - target.x) * dir < 0.6;
     const ranked = free.map(p => ({ p, c: cost(p) })).sort((a, z) => a.c - z.c);
     const zone = target.x * dir;                                                   // + = they have it in their own half
-    const press = team.human ? 0.85 : m.difficulty.press * (0.75 + tacPress(team) * 0.5);
+    const P = team.prof, press = P.press * (0.75 + tacPress(team) * 0.5), stand = team.human ? 0 : clamp01(1 - P.press) ** 1.3 * 3.2;      // easier opponents stand off
     const deep = zone > 12 - tacPress(team) * 26 - team.mood * 10;                  // too far away to be worth pressing hard
     if (ranked.length) {
       const first = ranked[0].p;
       if ((!humanOn || team.callPress) && !chasing) {
         first.ai.task = 'press'; first.ai.pressOn = target; first.pressing = true;
-        first.ai.gap = deep && !team.callPress ? lerp(6, 2.4, clamp01(press * tacPress(team))) : lerp(1.9, 1.05, clamp01(press * 0.8)) + (zone < -30 ? -0.1 : 0);
+        first.ai.gap = (deep && !team.callPress ? lerp(6, 2.4, clamp01(press * tacPress(team))) : lerp(1.9, 1.05, clamp01(press * 0.8)) + (zone < -30 ? -0.1 : 0)) + stand * (zone < -34 ? 0.55 : 1);
         free = free.filter(p => p !== first);
       }
       const second = free.length ? free.map(p => ({ p, c: cost(p) })).sort((a, z) => a.c - z.c)[0].p : null;
@@ -166,11 +171,11 @@ function defendTasks(m, team, outfield, bx) {
     }
     if (!best) continue;
     const k = best.ai, tight = clamp01((42 - d) / 26) * (best.slot.line === 'def' ? 1 : 0.75);
-    const loose = team.human ? 0 : m.difficulty.mark, gap = lerp(4.7 + loose, 1.35 + loose * 0.45, tight);
+    const loose = team.prof.mark, gap = lerp(4.7 + loose, 1.35 + loose * 0.45, tight);
     const ux = gx - o.x, uz = -o.z, l = Math.hypot(ux, uz) || 1;
     const bxd = b.x - o.x, bzd = b.z - o.z, bl = Math.hypot(bxd, bzd) || 1;
     // Nobody tracks a runner perfectly: the marker works from where the man was a moment ago.
-    const lag = lerp(0.55, 0.15, skill(best.data.marking)) + (team.human ? 0.2 : m.difficulty.react) * 0.6;
+    const lag = lerp(0.55, 0.15, skill(best.data.marking) * 0.5 + skill(best.data.defAwareness) * 0.5) + team.prof.react * 0.6 + team.prof.lagMark;
     const mx = o.x - o.vx * lag + ux / l * gap + bxd / bl * 0.5, mz = o.z - o.vz * lag + uz / l * gap + bzd / bl * 0.5;
     const w = lerp(0.3, 0.92, tight);
     k.task = 'mark'; k.markOf = o;
@@ -226,14 +231,15 @@ function attackTasks(m, team, outfield, bx, bz) {
 
   // Runs in behind, timed off the carrier having his head up.
   const calm = c && c.team === team && !c.isGK && c.ownTime > 0.25;
-  if (calm && runs < 3 + (team.mood > 0.3 ? 1 : 0)) {
+  const eager = team.prof.runs;
+  if (calm && runs < Math.round((3 + (team.mood > 0.3 ? 1 : 0)) * Math.min(eager, 1.2))) {
     for (const p of free) {
       const k = p.ai, x = p.x * dir;
       if (k.run || k.runCd > 0 || p.energy < 0.35 || p === c) continue;
       const s = p.slot, front = s.line === 'att' ? 1 : s.pos === 'LM' || s.pos === 'RM' ? 0.7 : s.pos === 'CM' ? 0.28 : 0;
       const d = dist(p.x, p.z, c.x, c.z);
       if (front > 0 && x > line - 13 && x < line + 1 && line < HL - 13 && d < 42 && x > cx - 8) {
-        const want = front * (0.5 + team.tactics.tempo * 0.6 + team.mood * 0.3) * lerp(0.6, 1.3, skill(p.data.positioning));
+        const want = front * (0.5 + team.tactics.tempo * 0.6 + team.mood * 0.3) * lerp(0.6, 1.3, skill(p.data.positioning)) * eager * Math.max(0.15, 1 + p.role.runs * 0.75);
         if (m.rng.chance(want * 0.5)) {
           const lane = p.z * dir, inner = clamp(lane * 0.62 + m.rng.range(-5, 5), -20, 20);
           k.run = { kind: 'behind', x: clamp(line + 17, 0, HL - 5) * dir, z: inner * dir, until: m.time + m.rng.range(1.7, 2.8) };
@@ -241,7 +247,7 @@ function attackTasks(m, team, outfield, bx, bz) {
         }
       }
       // Overlap: full-back outside his winger
-      if (s.line === 'def' && Math.abs(s.z) > 0.6 && Math.sign(s.z) === Math.sign(cz) && Math.abs(cz) > 13 && cx > 2 && x > cx - 16 && x < cx + 2 && d < 20 && m.rng.chance(0.1 * (1 + team.mood))) {
+      if (s.line === 'def' && Math.abs(s.z) > 0.6 && Math.sign(s.z) === Math.sign(cz) && Math.abs(cz) > 13 && cx > 2 && x > cx - 16 && x < cx + 2 && d < 20 && m.rng.chance(0.1 * (1 + team.mood) * eager * Math.max(0.1, 1 + p.role.fwd))) {
         k.run = { kind: 'overlap', x: clamp(cx + 15, -HL, HL - 6) * dir, z: Math.sign(s.z) * (HW - 3) * dir, until: m.time + 3 };
         runs++;
       }
@@ -259,7 +265,7 @@ function attackTasks(m, team, outfield, bx, bz) {
     const d = dist(p.x, p.z, b.x, b.z);
     k.tx = k.hx; k.tz = k.hz;
     if (d < 30 && c) {
-      if (m.time > (k.supAt || 0)) { k.supAt = m.time + m.rng.range(0.35, 0.6); findSpace(m, team, p, c); }
+      if (m.time > (k.supAt || 0)) { const f = lerp(1, 0.6, team.prof.support ?? 0.4); k.supAt = m.time + m.rng.range(0.35, 0.6) * f; findSpace(m, team, p, c); }
       k.task = 'support'; k.tx = k.supX; k.tz = k.supZ;
     }
     const lim = (line - (p.slot.line === 'att' ? 0.5 : 1.5));
@@ -271,7 +277,8 @@ function attackTasks(m, team, outfield, bx, bz) {
 function findSpace(m, team, p, c) {
   const dir = team.dir, k = p.ai, opp = team.opp.active;
   let bs = -1e9;
-  const oneTwo = clamp01((26 - dist(p.x, p.z, c.x, c.z)) / 20);
+  const come = Math.max(0, -p.role.runs), help = team.prof.support ?? 0.4;                    // some roles come to the ball; helpful team-mates offer an angle
+  const oneTwo = clamp01((26 - dist(p.x, p.z, c.x, c.z)) / 20) * (1 + come * 0.9 + help * 0.5);
   for (let i = 0; i < 11; i++) {
     const a = i === 0 ? 0 : i * 2.4, r = i === 0 ? 0 : 2.4 + i * 0.72;
     let x = lerp(k.hx, c.x + dir * 6, oneTwo * 0.18) + Math.cos(a) * r, z = lerp(k.hz, c.z, oneTwo * 0.12) + Math.sin(a) * r;
@@ -284,7 +291,7 @@ function findSpace(m, team, p, c) {
     }
     for (const q of team.active) if (q !== p) { const d = dist(q.x, q.z, x, z); if (d < 9.5) near -= (9.5 - d) * 0.6; }
     const dc = dist(c.x, c.z, x, z);
-    const s = Math.min(near, 9) * 0.26 - block * 1.5 + x * dir * 0.022 - (dc < 9 ? (9 - dc) * 0.35 : 0) - dist(x, z, p.x, p.z) * 0.05 - (i ? 0 : -0.15);
+    const s = Math.min(near, 9) * 0.26 - block * lerp(1.3, 2.3, help) + x * dir * 0.022 - (dc < 9 ? (9 - dc) * 0.35 : 0) - dist(x, z, p.x, p.z) * 0.05 - (i ? 0 : -0.15);
     if (s > bs) { bs = s; k.supX = x; k.supZ = z; }
   }
 }
