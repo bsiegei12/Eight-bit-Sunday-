@@ -10,6 +10,7 @@ import { db } from './data/db.js';
 import { kitTone } from './data/teams.js';
 import { MatchView, QUALITY } from './render/view.js';
 import { stadiumFor, TIMES } from './render/stadium.js';
+import { CONDITIONS, conditionOf } from './data/weather.js';
 import { CAMERAS } from './render/cameras.js';
 import { Input } from './input/input.js';
 import { Audio } from './audio/audio.js';
@@ -47,7 +48,7 @@ export class Game {
   checkSaved() {
     const s = store.setup, d = DEFAULTS.setup, S = store.settings; if (!db.team(s.home) || !db.team(s.away) || s.home === s.away) Object.assign(s, { home: d.home, away: d.away });
     for (const k of ['homeKit', 'awayKit']) if (![0, 1, 2].includes(s[k])) s[k] = d[k]; if (![0, 1, -1].includes(s.side)) s.side = d.side; if (s.stadium !== 'home' && !db.team(s.stadium)) s.stadium = 'home';
-    if (!TIMES[s.time]) s.time = d.time; s.difficulty = levelById(s.difficulty).id; if (!(s.halfMinutes >= 2 && s.halfMinutes <= 15)) s.halfMinutes = d.halfMinutes; if (!s.sliders || typeof s.sliders !== 'object') s.sliders = {};
+    if (!TIMES[s.time]) s.time = d.time; if (!CONDITIONS[s.weather] && s.weather !== 'any') s.weather = d.weather; s.difficulty = levelById(s.difficulty).id; if (!(s.halfMinutes >= 2 && s.halfMinutes <= 15)) s.halfMinutes = d.halfMinutes; if (!s.sliders || typeof s.sliders !== 'object') s.sliders = {};
     if (!CAMERAS.some(c => c.id === S.camera)) S.camera = DEFAULTS.settings.camera; if (S.quality !== 'auto' && !QUALITY[S.quality]) S.quality = 'auto'; for (const k of ['deadL', 'deadR', 'outer', 'trigger', 'touchSize']) if (!Number.isFinite(S[k])) S[k] = DEFAULTS.settings[k];
   }
   pickQuality() { const q = store.settings.quality; if (q !== 'auto') return q; return this.auto || (this.auto = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high'); }
@@ -62,12 +63,12 @@ export class Game {
   async fade(work) { $('fade').classList.add('on'); await wait(270); await work(); await wait(60); $('fade').classList.remove('on'); }
   groundOf(spec) { return (!spec.stadium || spec.stadium === 'home' ? null : db.team(spec.stadium)) || spec.home; }
   loadGround(spec) {
-    const g = this.groundOf(spec), time = spec.time || 'day', key = [g.id, time, spec.away.id, spec.awayKit, this.view.quality].join(); if (this.groundKey === key) return; this.groundKey = key;
-    this.view.loadStadium(stadiumFor(g), time, kitTone(spec.away.kits[spec.awayKit || 0]));
+    const g = this.groundOf(spec), time = spec.time || 'day', weather = spec.weather || 'clear', key = [g.id, time, weather, spec.away.id, spec.awayKit, this.view.quality].join(); if (this.groundKey === key) return; this.groundKey = key;
+    this.view.loadStadium({ ...stadiumFor(g), ...(spec.fill ? { fill: spec.fill } : null) }, time, kitTone(spec.away.kits[spec.awayKit || 0]), weather);
   }
   /** The menu backdrop is a real ground with a real match going on in it. */
   backdrop() {
-    const S = store.setup, spec = { home: db.team(S.home), away: db.team(S.away), homeKit: S.homeKit, awayKit: S.awayKit, stadium: S.stadium, time: S.time };
+    const S = store.setup, spec = { home: db.team(S.home), away: db.team(S.away), homeKit: S.homeKit, awayKit: S.awayKit, stadium: S.stadium, time: S.time, weather: S.weather === 'any' ? 'clear' : S.weather };
     this.view.stopReplay(); this.view.clearMatch(); this.loadGround(spec); this.match = new Match({ ...spec, halfMinutes: 10 }); this.controller = null; this.view.loadMatch(this.match); this.view.camera.play('orbit', { hideMarkers: true }); this.view.resetRecording();
     for (let i = 0; i < 600; i++) this.match.step(); this.match.drain();
   }
@@ -80,17 +81,17 @@ export class Game {
   // ------------------------------------------------------------------ matches
 
   /** The single match set up on the kick-off screen. */
-  exhibition() { const S = store.setup; return { home: db.team(S.home), away: db.team(S.away), homeKit: S.homeKit, awayKit: S.awayKit, side: S.side, stadium: S.stadium, time: S.time, halfMinutes: S.halfMinutes, rules: { ...S.rules }, usesSetup: true }; }
+  exhibition() { const S = store.setup; return { home: db.team(S.home), away: db.team(S.away), homeKit: S.homeKit, awayKit: S.awayKit, side: S.side, stadium: S.stadium, time: S.time, weather: S.weather === 'any' ? ['clear', 'clear', 'clear', 'cloudy', 'cloudy', 'rain', 'rain', 'storm', 'mist', 'snow'][Math.floor(Math.random() * 10)] : S.weather, halfMinutes: S.halfMinutes, rules: { ...S.rules }, usesSetup: true }; }
 
   /**
-   * Start a match. spec: { home, away, homeKit, awayKit, side: 0 | 1 | -1, stadium, time, halfMinutes, rules, lineups, title, lock: player id, seed, career, onEnd(match) }
+   * Start a match. spec: { home, away, homeKit, awayKit, side: 0 | 1 | -1, stadium, time, weather, halfMinutes, rules, lineups, title, lock: player id, seed, career, onEnd(match) }
    */
   startMatch(spec) {
     if (this.starting) return; this.starting = true; this.spec = spec; this.audio.hush();
     this.fade(() => {
       this.starting = false; const S = store.settings, D = store.setup, level = D.adaptive ? (D.adaptX ??= LEVELS.indexOf(levelById(D.difficulty))) : D.difficulty;
       this.view.stopReplay(); this.view.clearMatch(); this.loadGround(spec); this.director.reset(); this.adaptNote = null; this.pauseNote = null;
-      const m = this.match = new Match({ home: spec.home, away: spec.away, homeKit: spec.homeKit, awayKit: spec.awayKit, difficulty: level, sliders: D.sliders, adaptive: D.adaptive, halfMinutes: spec.halfMinutes || D.halfMinutes, humans: spec.side < 0 ? [] : [spec.side], seed: spec.seed, rules: spec.rules, lineups: spec.lineups, wet: spec.wet });
+      const m = this.match = new Match({ home: spec.home, away: spec.away, homeKit: spec.homeKit, awayKit: spec.awayKit, difficulty: level, sliders: D.sliders, adaptive: D.adaptive, halfMinutes: spec.halfMinutes || D.halfMinutes, humans: spec.side < 0 ? [] : [spec.side], seed: spec.seed, rules: spec.rules, lineups: spec.lineups, wet: conditionOf(spec.weather).wet, snow: conditionOf(spec.weather).snow });
       this.controller = null; if (spec.side >= 0) { this.controller = new HumanController(m.teams[spec.side], { passAssist: S.passAssist, autoSwitch: S.autoSwitch, lock: spec.lock }); m.controllers.push(this.controller); }
       this.view.loadMatch(m); this.commentary = new Commentary(m, (t, urgent) => { this.hud.caption(t, urgent ? 3.4 : 2.6); this.audio.say(t, urgent); });
       this.ui.close(); this.hud.root.classList.remove('menu'); this.hud.start(m, this.controller, spec); this.hud.root.hidden = false; this.state = 'match'; this.input.inMatch = true; this.input.flush(); this.acc = 0; this.crowd = 0.3; this.syncTouch(); this.view.resetRecording();
@@ -147,7 +148,8 @@ export class Game {
     const b = m.ball, near = clamp01((Math.abs(b.x) - 18) / 30) * (1 - clamp01((Math.abs(b.z) - 14) / 26) * 0.5), base = this.state === 'match' ? 0.16 + near * 0.42 + (m.clock > 78 ? 0.08 : 0) : 0.14;
     this.crowd = this.crowd > base ? Math.max(base, this.crowd - dt * 0.16) : lerp(this.crowd, base, 1 - Math.exp(-dt * 1.4));
     const g = this.director.cut?.e.team.side; V.stadium.excite = g === 1 ? 0.12 : this.crowd; V.stadium.exciteAway = g === 0 ? 0.1 : g === 1 ? 1 : this.crowd * 0.8;
-    this.audio.update(dt, this.crowd, this.state === 'match' ? (paused ? 0.25 : 1) : 0.22);
+    this.audio.weather(V.stadium.T.rain * (this.state === 'match' ? (paused ? 0.3 : 1) : 0.25)); this.audio.update(dt, this.crowd, this.state === 'match' ? (paused ? 0.25 : 1) : 0.22);
+    const cut = this.director.cut, [A, B] = m.teams; if (this.state !== 'match') V.stadium.show(null); else V.stadium.show({ a: A.goals, b: B.goals, home: A.data.short, away: B.data.short, colors: [A.kit.a, B.kit.a], clock: m.phase === 'fulltime' ? 'Full time' : m.phase === 'halftime' ? 'Half time' : `${Math.floor(m.clock)}'` }, cut ? 'GOAL' : null);
   }
   hints(dt) {
     const m = this.match, c = this.controller, H = this.hud, k = id => `<kbd>${this.input.label(id)}</kbd>`; if (!c || this.director.held || this.view.replay) { H.hint(null); return; }

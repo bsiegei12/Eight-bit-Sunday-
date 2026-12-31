@@ -7,7 +7,7 @@ export const DEFAULTS = {
     passAssist: true, autoSwitch: true, mouseAim: true, radar: true, captions: true, replays: true, vibration: true, autoSprint: true, sprintToggle: false, keyHints: true,
     deadL: 0.12, deadR: 0.2, outer: 0.94, trigger: 0.3, dpad: 'move', touchSize: 1, touchLeft: false,
   },
-  setup: { home: 'har', away: 'vul', homeKit: 0, awayKit: 1, side: 0, stadium: 'home', time: 'day', difficulty: 'rookie', sliders: {}, adaptive: false, adaptX: null, halfMinutes: 4, rules: { offside: true, fouls: true, injuries: true, extraTime: false } },
+  setup: { home: 'har', away: 'vul', homeKit: 0, awayKit: 1, side: 0, stadium: 'home', time: 'day', weather: 'clear', difficulty: 'rookie', sliders: {}, adaptive: false, adaptX: null, halfMinutes: 4, rules: { offside: true, fouls: true, injuries: true, extraTime: false } },
   keys: null, pad: null, pads: {},
   record: { played: 0, won: 0, drawn: 0, lost: 0, goals: 0, conceded: 0, recent: [] },
 };

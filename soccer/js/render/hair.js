@@ -104,6 +104,10 @@ const hash = (x, y, s) => { const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7)
 const lumps = (x, y, wrapX, s) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), h = (p, q) => hash(((p % wrapX) + wrapX) % wrapX, q, s); return lerp(lerp(h(i, j), h(i + 1, j), a), lerp(h(i, j + 1), h(i + 1, j + 1), a), b); };
 const rnd = s => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
 
+/** How far to draw the scalp in under the hair (metres), for a point on the average head. The hair sheet is coarser than the skull, so without this the skull shows through it. */
+export function tuck(id, x, y, z) {
+  const s = HAIR[id] || HAIR.short; if (s.mode === 'none') return 0; const b = [x, y, z], az = azOf(b); return 0.0045 * smoothstep(0.004, 0.022, y - lineAt(az, s)) * Math.max(smoothstep(EY + 0.03, EY + 0.045, y), smoothstep(116, 126, az));
+}
 /** Everything on the head that is not skin, as plain arrays, or null. kind: see the shader in people.js. */
 export function hairMesh(shape, look, lod, a, masks) {
   const s = HAIR[look.hair] || HAIR.short, sheet = new Sheet(), S = scalpOf(shape, a), far = lod > 0, U = far ? 18 : 52, V = far ? 6 : 13, tmp = new Float32Array(9), sd = (look.seed || 7) % 997, seed = rnd((look.seed || 7) >>> 0);

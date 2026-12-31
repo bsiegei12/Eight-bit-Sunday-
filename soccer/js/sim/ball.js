@@ -3,10 +3,13 @@ import { BALL_R, GRAVITY, GOAL, PITCH } from './constants.js';
 import { clamp } from '../core/math.js';
 
 const R = BALL_R;
-const RESTITUTION = 0.62;       // ball on short grass
-const BOUNCE_MU = 0.52;         // grip during a bounce
-const SLIDE_DECEL = 4.6;        // m/s2 while the ball is skidding, before it rolls
-export const ROLL_A = 1.05;     // m/s2 rolling resistance of the turf
+/** The surface. roll: rolling resistance (m/s2). bounce: how much a bounce keeps. grip: friction during a bounce. slide: braking while the ball skids. */
+const DRY = { roll: 1.05, bounce: 0.62, grip: 0.52, slide: 4.6 };
+let turf = DRY;
+/** A damp pitch is quicker and the ball skids on, standing water and snow hold it up. wet and snow: 0 to 1. */
+export function turfFor(wet = 0, snow = 0) { const w = Math.max(0, Math.min(1, wet)); return { roll: DRY.roll * (1 - 0.20 * w + 0.6 * Math.max(0, w - 0.8)) * (1 + 0.32 * snow), bounce: DRY.bounce * (1 - 0.07 * w) * (1 - 0.16 * snow), grip: DRY.grip * (1 - 0.34 * w), slide: DRY.slide * (1 - 0.30 * w) }; }
+/** Predictions, pass weights and the live ball all read the same surface. */
+export function useTurf(t) { turf = t || DRY; }
 const MAGNUS = 0.0036;
 
 /** Quadratic drag coefficient. A real ball has a drag crisis: it is slippier when hit hard. */
@@ -32,14 +35,14 @@ export function integrate(s, dt) {
     const ux = s.vx + R * s.wz, uz = s.vz - R * s.wx;
     const slip = Math.hypot(ux, uz);
     if (slip > 0.12) {
-      const dv = Math.min(SLIDE_DECEL * dt, 0.4 * slip);
+      const dv = Math.min(turf.slide * dt, 0.4 * slip);
       const ax = -ux / slip * dv, az = -uz / slip * dv;
       s.vx += ax; s.vz += az;
       s.wz += 1.5 / R * ax; s.wx -= 1.5 / R * az;
     }
     const h = Math.hypot(s.vx, s.vz);
     if (h > 0) {
-      const dec = Math.min(h, (ROLL_A + k * h) * dt);
+      const dec = Math.min(h, (turf.roll + k * h) * dt);
       const f = (h - dec) / h;
       s.vx *= f; s.vz *= f;
       if (slip <= 0.12) { s.wz = -s.vx / R; s.wx = s.vz / R; }
@@ -64,12 +67,12 @@ export function integrate(s, dt) {
   if (s.y < R && s.vy < 0) {
     hit = -s.vy;
     s.y = R + (R - s.y) * 0.5;
-    const e = RESTITUTION * clamp(1.06 - hit * 0.012, 0.8, 1.05);
+    const e = turf.bounce * clamp(1.06 - hit * 0.012, 0.8, 1.05);
     s.vy = hit * e;
     const ux = s.vx + R * s.wz, uz = s.vz - R * s.wx;
     const slip = Math.hypot(ux, uz);
     if (slip > 1e-4) {
-      const dv = Math.min(BOUNCE_MU * (1 + e) * hit, 0.4 * slip);
+      const dv = Math.min(turf.grip * (1 + e) * hit, 0.4 * slip);
       const ax = -ux / slip * dv, az = -uz / slip * dv;
       s.vx += ax; s.vz += az;
       s.wz += 1.5 / R * ax; s.wx -= 1.5 / R * az;
@@ -81,12 +84,12 @@ export function integrate(s, dt) {
 
 /** Launch speed needed to roll a ball distance d and arrive at speed va (closed form of the roll+drag ODE). */
 export function rollSpeedFor(d, va) {
-  const k = 0.0165, a = ROLL_A;
+  const k = 0.0165, a = turf.roll;
   return Math.sqrt((va * va + a / k) * Math.exp(2 * k * d) - a / k);
 }
 /** Time for a ball rolling at v0 to cover distance d (Infinity if it stops short). */
 export function rollTime(v0, d) {
-  const k = 0.0165, a = ROLL_A;
+  const k = 0.0165, a = turf.roll;
   const v2 = (v0 * v0 + a / k) * Math.exp(-2 * k * d) - a / k;
   if (v2 <= 0) return Infinity;
   const c = Math.sqrt(k / a);

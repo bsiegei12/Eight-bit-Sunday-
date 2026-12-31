@@ -8,6 +8,8 @@ import { paintKit, paintMarks, markColors } from './kits.js';
 import { createPitch, Goal, cornerFlags, BallView, ContactShadows } from './pitch.js';
 import { Stadium } from './stadium.js';
 import { MatchCamera } from './cameras.js';
+import { Post } from './post.js';
+import { Weather } from './weather.js';
 import { PITCH, TICK } from '../sim/constants.js';
 import { kitTone, colorDistance } from '../data/teams.js';
 import { lookOf } from '../data/appearance.js';
@@ -17,18 +19,19 @@ const N = 23, SEC = 12, FPS = 60, FRAMES = SEC * FPS;                           
 
 export const QUALITY = {
   // near: how close (metres, at a normal lens) a player must be to get the detailed model. sheet: size of a kit's texture.
-  low: { pixel: 1, shadows: 0, density: 0.3, near: 5, sheet: 512, name: 'Low' },
-  medium: { pixel: 1.25, shadows: 1024, density: 0.65, near: 14, sheet: 1024, name: 'Medium' },
-  high: { pixel: 2, shadows: 2048, density: 1, near: 26, sheet: 2048, name: 'High' },
+  // floods: how many of the four floodlights throw shadows at night. post: image finishing, see post.js.
+  low: { pixel: 1, shadows: 0, floods: 0, density: 0.3, near: 5, sheet: 512, env: false, post: null, name: 'Low' },
+  medium: { pixel: 1.25, shadows: 1024, floods: 1, density: 0.65, near: 14, sheet: 1024, env: true, post: { samples: 2, ao: false }, name: 'Medium' },
+  high: { pixel: 1.75, shadows: 2048, floods: 4, density: 1, near: 26, sheet: 2048, env: true, post: { samples: 4, ao: true }, name: 'High' },
 };
 
 const MOODS = { none: {}, joy: { shout: 0.75, smile: 0.6 }, pain: { strain: 0.95, shout: 0.25 }, effort: { strain: 0.8 }, sprint: { strain: 0.35 } };
 
 export class MatchView {
   constructor(canvas, quality = 'high') {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'low', powerPreference: 'high-performance' });
     this.renderer.shadowMap.type = THREE.PCFShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.scene = new THREE.Scene(); this.camera = new MatchCamera(1);
+    this.scene = new THREE.Scene(); this.camera = new MatchCamera(1); this.post = new Post(this.renderer); this.exposure = 1;
     this.setQuality(quality);
     this.goals = [new Goal(-1), new Goal(1)]; for (const g of this.goals) this.scene.add(g.group);
     this.ball = new BallView(); this.scene.add(this.ball.mesh, this.ball.blob);
@@ -46,21 +49,20 @@ export class MatchView {
   setQuality(q) {
     this.quality = QUALITY[q] ? q : 'high'; const Q = QUALITY[this.quality];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Q.pixel));
-    this.renderer.shadowMap.enabled = Q.shadows > 0;
-    if (this.stadium) { this.stadium.sun.castShadow = Q.shadows > 0; this.stadium.sun.shadow.mapSize.set(Q.shadows || 512, Q.shadows || 512); this.stadium.sun.shadow.map?.dispose(); this.stadium.sun.shadow.map = null; this.scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) m.needsUpdate = true; }); }
+    this.renderer.shadowMap.enabled = Q.shadows > 0; this.post.configure(Q.post);
+    if (this.stadium) { this.stadium.setShadows(Q.shadows, Q.floods); this.scene.traverse(o => { if (o.material) for (const m of [o.material].flat()) m.needsUpdate = true; }); }
   }
   resize(w, h) { this.renderer.setSize(w, h, false); this.camera.cam.aspect = w / h; this.camera.cam.updateProjectionMatrix(); }
 
   // ------------------------------------------------------------------ loading
 
-  loadStadium(def, time, awayColor) {
-    this.stadium?.dispose();
+  loadStadium(def, time, awayColor, weather = 'clear') {
+    this.stadium?.dispose(); this.weather?.dispose();
     if (this.pitch) { this.scene.remove(this.pitch, this.flags); this.pitch.geometry.dispose(); this.pitch.material.dispose(); }
-    this.stadium = new Stadium(this.scene, def, time, { density: QUALITY[this.quality].density, awayColor });
-    this.stadium.sun.castShadow = QUALITY[this.quality].shadows > 0; if (QUALITY[this.quality].shadows) this.stadium.sun.shadow.mapSize.set(QUALITY[this.quality].shadows, QUALITY[this.quality].shadows);
-    this.pitch = createPitch({ mowing: def.mowing, wear: def.capacity < 26000 ? 0.75 : 0.35 }); this.scene.add(this.pitch);
+    const Q = QUALITY[this.quality], st = this.stadium = new Stadium(this.scene, this.renderer, def, { time, weather, awayColor, density: Q.density, shadows: Q.shadows, floods: Q.floods, env: Q.env }), G = this.post.grade; this.wet = st.T.wet; G.bloom = st.T.bloom; G.lift.setRGB(st.T.lift * 0.6, st.T.lift * 0.8, st.T.lift * 1.6); G.saturation = time === 'night' ? 1.08 : 1.05;
+    this.pitch = createPitch({ mowing: def.mowing, wear: def.capacity < 26000 ? 0.75 : 0.35 }); this.pitch.userData.uniforms.uWet.value = st.T.snow ? 0.12 : st.T.wet; this.pitch.userData.uniforms.uSnow.value = st.T.snow; this.scene.add(this.pitch); this.weather = new Weather(this.scene, st.T, { low: 0.35, medium: 0.65, high: 1 }[this.quality]);
     this.flags = cornerFlags(def.color); this.scene.add(this.flags);
-    this.renderer.toneMappingExposure = this.stadium.T.exposure;
+    this.exposure = this.stadium.T.exposure;
     for (const g of this.goals) g.u.uLight.value = this.stadium.T.net;
   }
 
@@ -150,7 +152,8 @@ export class MatchView {
     else if (m) this.live(dt, alpha, ui);
     this.camera.update(dt || 1e-4, this.w);
     const cam = this.camera.cam;
-    if (this.stadium) { this.stadium.nearGroup.visible = !this.camera.insideNear; this.stadium.update(dt, cam); this.stadium.focus(this.camera.shot ? this.camera.look.x : this.w.ball.x, this.camera.shot ? this.camera.look.z : this.w.ball.z); this.flags.userData.update(this.stadium.t); }
+    if (this.stadium) { this.stadium.nearGroup.visible = !this.camera.insideNear; this.stadium.update(dt, cam); const C = this.camera, L = C.shot ? C.look : this.w.ball, dist = C.pos.distanceTo(C.look), half = C.shot ? clamp(dist * Math.tan(cam.fov * Math.PI / 360) * cam.aspect * 1.5 + 5, 12, 46) : 46; this.stadium.focus(L.x, L.z, half); this.flags.userData.update(this.stadium.t); this.weather.update(dt, cam, C.look, this.renderer.domElement.height || 720); }
+    const F = this.post.focus, want = this.camera.dof || 0; F.on = this.camera.fresh ? want : F.on + (want - F.on) * Math.min(1, dt * 6); F.z = this.camera.pos.distanceTo(this.camera.look); F.range = 0.5 + F.z * 0.12; this.camera.fresh = false;
     for (const g of this.goals) g.update(dt);
     this.stepParticles(dt); this.detail(dt);
     this.markers(ui);
@@ -286,7 +289,7 @@ export class MatchView {
     this.ball.set(bx, by, bz, { x: 0, y: 0, z: 0 }, 0); this.ball.mesh.quaternion.set(R.ball[A + 3], R.ball[A + 4], R.ball[A + 5], R.ball[A + 6]);
   }
 
-  render() { this.renderer.render(this.scene, this.camera.cam); }
+  render() { this.post.render(this.scene, this.camera.cam, this.exposure); }
   /** Project a pitch point to CSS pixels. */
   project(x, y, z) { const v = this._v.set(x, y, z).project(this.camera.cam), c = this.renderer.domElement; return { x: (v.x + 1) / 2 * c.clientWidth, y: (1 - v.y) / 2 * c.clientHeight, on: v.z < 1 }; }
 }

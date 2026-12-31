@@ -2,7 +2,7 @@
 // The model faces +z and stands at y = 0. Data comes from assets/body.bin (see tools/build_body.py).
 import * as THREE from '../../vendor/three.module.min.js';
 import { BONE_COUNT, restJoints, Skeleton } from './rig.js';
-import { hairMesh, HAIR } from './hair.js';
+import { hairMesh, HAIR, tuck } from './hair.js';
 
 const url = f => new URL('../../assets/' + f, import.meta.url);
 export const KIT = 0, SKIN = 1, HEAD = 2, EYE = 3, STRANDS = 4;
@@ -47,10 +47,11 @@ export function shapeOf(look, a = A) {
 // The base body is an even mix, so a pure type needs its own offset and none of the others.
 const raceOf = r => (r ? { cauc: (r[0] - .36) / .64 * +(r[0] > .36), afro: (r[1] - .34) / .66 * +(r[1] > .34), asia: (r[2] - .30) / .70 * +(r[2] > .30) } : {});
 function normalsOf(P, a) {
-  const N = new Float32Array(a.n * 3), T = a.idx[0], W = a.weld;
-  for (let t = 0; t < T.length; t += 3) {
-    const i = T[t] * 3, j = T[t + 1] * 3, k = T[t + 2] * 3, ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2], bx = P[k] - P[i], by = P[k + 1] - P[i + 1], bz = P[k + 2] - P[i + 2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-    for (const v of [T[t], T[t + 1], T[t + 2]]) { const q = W[v] * 3; N[q] += nx; N[q + 1] += ny; N[q + 2] += nz; }
+  // The close model gives the normals. A few vertices belong only to the distant model and take theirs from it.
+  const N = new Float32Array(a.n * 3), W = a.weld, seen = new Uint8Array(a.n); for (const v of a.idx[0]) seen[W[v]] = 1;
+  for (const [T, far] of [[a.idx[0], false], [a.idx[1], true]]) for (let t = 0; t < T.length; t += 3) {
+    if (far && seen[W[T[t]]] && seen[W[T[t + 1]]] && seen[W[T[t + 2]]]) continue; const i = T[t] * 3, j = T[t + 1] * 3, k = T[t + 2] * 3, ax = P[j] - P[i], ay = P[j + 1] - P[i + 1], az = P[j + 2] - P[i + 2], bx = P[k] - P[i], by = P[k + 1] - P[i + 1], bz = P[k + 2] - P[i + 2], nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    for (const v of [T[t], T[t + 1], T[t + 2]]) { if (far && seen[W[v]]) continue; const q = W[v] * 3; N[q] += nx; N[q + 1] += ny; N[q + 2] += nz; }
   }
   for (let v = 0; v < a.n; v++) { const q = W[v] * 3, l = Math.hypot(N[q], N[q + 1], N[q + 2]) || 1; if (W[v] === v) { N[q] /= l; N[q + 1] /= l; N[q + 2] /= l; } else { N[v * 3] = N[q]; N[v * 3 + 1] = N[q + 1]; N[v * 3 + 2] = N[q + 2]; } }
   return N;
@@ -86,6 +87,7 @@ export function geometryOf(shape, look, { lod = 0, long = false, gloves = false,
     for (let k = 0; k < n; k++) {
       const v = v0 + k, d = o + k; map[v] = d; let grow = 0, mat = p.mat; const t = a.par[v];
       if (fore && (long || (gloves && t > 1.72))) { grow = 0.0045; mat = KIT; } if (hand && gloves) { grow = 0.0065; mat = KIT; }
+      if (hair && mat === HEAD) grow = -tuck(look.hair, a.pos[v * 3], a.pos[v * 3 + 1], a.pos[v * 3 + 2]);
       for (let c = 0; c < 3; c++) { nor[d * 3 + c] = shape.N[v * 3 + c]; pos[d * 3 + c] = shape.P[v * 3 + c] + shape.N[v * 3 + c] * grow; }
       uv[d * 2] = a.uv[v * 2] / 65535; uv[d * 2 + 1] = a.uv[v * 2 + 1] / 65535; info[d * 4] = mat; info[d * 4 + 1] = p.mat === KIT ? t : 0; info[d * 4 + 2] = a.ao[v] / 255; info[d * 4 + 3] = hand ? 1 : p.mat === KIT ? 0 : t;
       for (let c = 0; c < 4; c++) { si[d * 4 + c] = a.si[v * 4 + c]; sw[d * 4 + c] = a.sw[v * 4 + c]; }

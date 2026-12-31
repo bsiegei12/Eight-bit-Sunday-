@@ -27,9 +27,9 @@ export class MatchCamera {
     this.t += dt; this.shotT += dt;
     const c = this.cam, P = this._p || (this._p = new THREE.Vector3()), L = this._l || (this._l = new THREE.Vector3());
     let fov = 26, rate = 6, portrait = clamp01((1.5 - c.aspect) / 0.9);
-    if (this.shot && SHOTS[this.shot.name]) { const r = SHOTS[this.shot.name](this.shot, this.shotT, w, P, L); fov = r.fov; rate = r.rate ?? 7; this.snap = false; }
+    if (this.shot && SHOTS[this.shot.name]) { const r = SHOTS[this.shot.name](this.shot, this.shotT, w, P, L); fov = r.fov; rate = r.rate ?? 7; this.snap = false; this.dof = r.dof || 0; }
     else {
-      const b = w.ball, lead = w.lead ?? 0, m = this.mode;
+      const b = w.ball, lead = w.lead ?? 0, m = this.mode; this.dof = 0;
       // Follow the ball with a soft dead zone so small touches do not shake the picture.
       const tx = clamp(b.x + b.vx * 0.32 + lead * 4, -HL + 6, HL - 6), tz = clamp(b.z + b.vz * 0.2, -HW, HW);
       if (this.cutNext) { this.fx = tx; this.fz = tz; }
@@ -44,7 +44,7 @@ export class MatchCamera {
         fov *= lerp(1, 1.22, portrait);
       }
     }
-    if (this.cutNext) { this.pos.copy(P); this.look.copy(L); this.fov = fov; this.cutNext = false; }
+    if (this.cutNext) { this.pos.copy(P); this.look.copy(L); this.fov = fov; this.cutNext = false; this.fresh = true; }
     else { const k = 1 - Math.exp(-rate * dt); this.pos.lerp(P, k); this.look.lerp(L, k); this.fov = damp(this.fov, fov, rate, dt); }
     c.position.copy(this.pos);
     if (this.shake > 0.001) { this.shake *= Math.exp(-5 * dt); c.position.x += Math.sin(this.t * 61) * this.shake * 0.2; c.position.y += Math.sin(this.t * 53 + 1) * this.shake * 0.2; }
@@ -60,14 +60,14 @@ export class MatchCamera {
 // Each shot fills P (camera position) and L (look-at point).
 const SHOTS = {
   flyover(s, t, w, P, L) { const a = -2.2 + t * 0.16; P.set(Math.cos(a) * 74, 40 - t * 2.4, Math.sin(a) * 52); L.set(0, 2 + t * 0.6, 0); return { fov: 46, rate: 20 }; },
-  centre(s, t, w, P, L) { P.set(-9 + t * 1.7, 1.5 + t * 0.25, 13 - t * 0.5); L.set(-2 + t * 1.1, 1.35, 0); return { fov: 30, rate: 20 }; },
+  centre(s, t, w, P, L) { P.set(-9 + t * 1.7, 1.5 + t * 0.25, 13 - t * 0.5); L.set(-2 + t * 1.1, 1.35, 0); return { dof: 0.6, fov: 30, rate: 20 }; },
   /** Slow push toward one player, from the front and from the side the light falls on. */
-  hero(s, t, w, P, L) { const q = w.at(s.p), a = q.heading + (s.side || (Math.cos(q.heading) >= 0 ? 1 : -1)) * (0.8 - t * 0.06), d = (s.dist || 3.6) - t * 0.18; P.set(q.x + Math.cos(a) * d, 1.55 + q.y, q.z + Math.sin(a) * d); L.set(q.x, 1.42 + q.y, q.z); return { fov: 30, rate: 12 }; },
+  hero(s, t, w, P, L) { const q = w.at(s.p), a = q.heading + (s.side || (Math.cos(q.heading) >= 0 ? 1 : -1)) * (0.8 - t * 0.06), d = (s.dist || 3.6) - t * 0.18; P.set(q.x + Math.cos(a) * d, 1.55 + q.y, q.z + Math.sin(a) * d); L.set(q.x, 1.42 + q.y, q.z); return { dof: 1, fov: 30, rate: 12 }; },
   /** Track a celebrating scorer from the front, staying inside the advertising boards. */
   celebrate(s, t, w, P, L) {
     const q = w.at(s.p), a = q.heading + 0.5, d = lerp(8, 5.4, clamp01(t / 3)); let x = clamp(q.x + Math.cos(a) * d, -HL - 3.2, HL + 3.2), z = clamp(q.z + Math.sin(a) * d, -HW - 3.4, HW + 3.4);
     const gap = Math.hypot(x - q.x, z - q.z); if (gap < 4.2) x = clamp(x - Math.sign(q.x || 1) * (4.6 - gap) * 1.3, -HL - 3.2, HL + 3.2);      // no room in front: slide along the boards
-    P.set(x, 1.75, z); L.set(q.x, 1.2 + q.y, q.z); return { fov: 34, rate: 3.2 };
+    P.set(x, 1.75, z); L.set(q.x, 1.2 + q.y, q.z); return { dof: 0.7, fov: 34, rate: 3.2 };
   },
   /** Behind the ball for direct free kicks and penalties. */
   strike(s, t, w, P, L) { const b = s.at, a = s.aim(), d = s.pen ? 9.5 : 8; P.set(b.x - Math.cos(a) * d, s.pen ? 2.9 : 2.9, b.z - Math.sin(a) * d); L.set(b.x + Math.cos(a) * 14, s.pen ? 0.9 : 1.6, b.z + Math.sin(a) * 14); return { fov: s.pen ? 34 : 38, rate: 7 }; },

@@ -5,7 +5,7 @@ import { makeProfile, adaptInMatch, NEUTRAL } from './difficulty.js';
 import { rollInjury } from './injuries.js';
 import { roleById, naturalRole } from '../data/roles.js';
 import { RNG, clamp, clamp01, lerp, dist, angleDiff } from '../core/math.js';
-import { Ball } from './ball.js';
+import { Ball, turfFor, useTurf } from './ball.js';
 import { Player, skill } from './player.js';
 import { expectedGoals, laneBlock } from './kicks.js';
 import { beginKick, updateKick, updateTackle, updateSkill, dribble, followBall, resolveLooseBall, collidePlayers, nickBall, throwBlocks } from './possession.js';
@@ -42,7 +42,8 @@ export class Match {
     this.profile = opts.profile || makeProfile(difficulty, opts.sliders);
     this.adaptive = !!opts.adaptive; this.baseX = this.profile.x; this.sliders = opts.sliders || null;
     this.rules = { offside: true, fouls: true, injuries: true, extraTime: false, ...opts.rules };
-    this.wet = opts.wet || 0;                               // 0 dry .. 1 soaked: heavier touches, slippery gloves
+    this.wet = opts.wet || 0;                               // 0 dry .. 1 soaked: heavier touches, slippery gloves, a ball that skids
+    this.turf = turfFor(this.wet, opts.snow || 0); useTurf(this.turf);
     this.halfMinutes = halfMinutes;
     this.clockRate = 45 / halfMinutes;                      // match seconds per real second
     this.dt = TICK;
@@ -112,6 +113,7 @@ export class Match {
   // ------------------------------------------------------------------ main step
 
   step() {
+    useTurf(this.turf);
     const dt = this.dt, b = this.ball;
     this.tick++; this.time += dt; this.phaseT += dt;
     b.path.age++;

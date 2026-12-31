@@ -4,26 +4,41 @@ import { PITCH, GOAL, BALL_R } from '../sim/constants.js';
 import { RNG } from '../core/math.js';
 
 /** Tileable value noise used by the turf shader. */
+let noiseTex = null;
 function noiseTexture() {
+  if (noiseTex) return noiseTex;
   const n = 256, rng = new RNG(11), d = new Uint8Array(n * n * 4), lat = [8, 32, 128].map(s => ({ s, v: Float32Array.from({ length: s * s }, () => rng.next()) }));
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const ch = lat.map(({ s, v }) => { const fx = x / n * s, fy = y / n * s, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, w = fy - j, g = (a, b) => v[(b % s) * s + (a % s)], e = u * u * (3 - 2 * u), f = w * w * (3 - 2 * w); return (g(i, j) * (1 - e) + g(i + 1, j) * e) * (1 - f) + (g(i, j + 1) * (1 - e) + g(i + 1, j + 1) * e) * f; });
     const k = (y * n + x) * 4; d[k] = ch[0] * 255; d[k + 1] = ch[1] * 255; d[k + 2] = ch[2] * 255; d[k + 3] = rng.next() * 255;
   }
-  const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  const t = noiseTex = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
   return t;
+}
+
+/** Grass seen from above at arm's length: thousands of blades, tiling over 1.2 m. Red: shade, green: dryness, blue and alpha: slope. */
+let bladeTex = null;
+function bladeTexture() {
+  if (bladeTex) return bladeTex; const S = 512, rng = new RNG(23), c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = 'rgb(46,90,0)'; g.fillRect(0, 0, S, S); g.lineCap = 'round';
+  for (let i = 0; i < 15000; i++) {
+    const f = i / 15000, x = rng.next() * S, y = rng.next() * S, a = rng.next() * 6.283, L = 7 + rng.next() * 15, b = (rng.next() - 0.5) * 7, v = 50 + f * 120 + rng.next() * 70, dry = rng.chance(0.07) ? 210 : 60 + rng.next() * 70, dx = Math.cos(a) * L, dy = Math.sin(a) * L; g.strokeStyle = `rgb(${v | 0},${dry | 0},0)`; g.lineWidth = 1 + rng.next() * 1.3;
+    for (const ox of x < 24 ? [0, S] : x > S - 24 ? [0, -S] : [0]) for (const oy of y < 24 ? [0, S] : y > S - 24 ? [0, -S] : [0]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.quadraticCurveTo(x + ox + dx * 0.5 - dy / L * b, y + oy + dy * 0.5 + dx / L * b, x + ox + dx, y + oy + dy); g.stroke(); }
+  }
+  const px = g.getImageData(0, 0, S, S).data, d = new Uint8Array(px), H = (x, y) => px[(((y + S) % S) * S + (x + S) % S) * 4];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y * S + x) * 4; d[k + 2] = 128 + Math.max(-127, Math.min(127, (H(x - 1, y) - H(x + 1, y)) * 0.8)); d[k + 3] = 128 + Math.max(-127, Math.min(127, (H(x, y - 1) - H(x, y + 1)) * 0.8)); }
+  const t = bladeTex = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
 export const MOWING = ['bands', 'checks', 'diagonal', 'rings'];
 
 export function createPitch({ mowing = 0, wear = 0.4 } = {}) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
-  const uniforms = { uNoise: { value: noiseTexture() }, uMow: { value: mowing }, uWear: { value: wear }, uWet: { value: 0 } };
+  const uniforms = { uNoise: { value: noiseTexture() }, uBlade: { value: bladeTexture() }, uMow: { value: mowing }, uWear: { value: wear }, uWet: { value: 0 }, uSnow: { value: 0 } };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vW; uniform sampler2D uNoise; uniform int uMow; uniform float uWear;
+      varying vec3 vW; uniform sampler2D uNoise, uBlade; uniform int uMow; uniform float uWear, uWet, uSnow; float gTurf, gLine, gNear, gPool; vec2 gSlope;
       float seg(vec2 p, vec2 a, vec2 b){ vec2 q = clamp(p, a, b); return length(p - q); }
       float lines(vec2 P){
         vec2 q = abs(P); float d = 1e3;
@@ -42,28 +57,34 @@ export function createPitch({ mowing = 0, wear = 0.4 } = {}) {
         return d;
       }`).replace('#include <color_fragment>', `#include <color_fragment>
       {
-        vec2 P = vW.xz, q = abs(P);
+        vec2 P = vW.xz, q = abs(P); vec3 V = normalize(cameraPosition - vW); vec2 vh = normalize(V.xz + 1e-5);
         vec3 n1 = texture2D(uNoise, P * .011).rgb, n2 = texture2D(uNoise, P * .083 + .3).rgb, n3 = texture2D(uNoise, P * .9).rgb, n4 = texture2D(uNoise, P * vec2(3.1, 2.3)).rgb;
-        float px = max(fwidth(P.x), fwidth(P.y)), w = px * .6 + .06;
-        float s;
+        float px = max(fwidth(P.x), fwidth(P.y)), w = px * .6 + .06; vec4 bl = texture2D(uBlade, P * .83 + n2.rg * .05), bm = texture2D(uBlade, P * .21 + n1.rg * .3); gNear = 1. - smoothstep(.004, .026, px);
+        // Mowing: rolled one way the blades catch the light, rolled the other way they show their shadows. So the stripes depend on where you stand.
+        float s, lean;
         #define BAND(c, k) (smoothstep(-w, w, sin((c) * 3.14159265 / k) * k / 3.14159265))
-        if (uMow == 1) { float a = BAND(P.x + 52.5, 5.8333), b = BAND(P.y + 34., 5.6667); s = a * .5 + b * .5; }
-        else if (uMow == 2) s = BAND(P.x * .8 + P.y * .6, 5.);
-        else if (uMow == 3) s = BAND(length(P) - 9.15, 4.575);
-        else s = BAND(P.x + 52.5, 5.8333);
-        if (q.x > 54. || q.y > 35.5) s = .35;
-        vec3 dark = vec3(.052, .165, .040), light = vec3(.088, .235, .056);
-        vec3 c = mix(dark, light, s);
-        c *= .80 + .28 * n1.r + .16 * n2.g;
-        c *= .74 + .34 * n3.b + .22 * n4.b;
-        c = mix(c, c * vec3(1.18, 1.05, .70), smoothstep(.45, .9, n1.g) * .35);
+        if (uMow == 1) { float a = BAND(P.x + 52.5, 5.8333), b = BAND(P.y + 34., 5.6667); s = a * .5 + b * .5; lean = (a * 2. - 1.) * vh.y * .55 + (b * 2. - 1.) * abs(vh.x) * .55 + (b - .5) * .5; }
+        else if (uMow == 2) { s = BAND(P.x * .8 + P.y * .6, 5.); lean = (s * 2. - 1.) * dot(vh, vec2(-.6, .8)); }
+        else if (uMow == 3) { s = BAND(length(P) - 9.15, 4.575); vec2 t = normalize(vec2(-P.y, P.x) + 1e-4); lean = (s * 2. - 1.) * (.45 + .55 * abs(dot(vh, t))); }
+        else { s = BAND(P.x + 52.5, 5.8333); lean = (s * 2. - 1.) * vh.y; }
+        if (q.x > 54. || q.y > 35.5) { s = .4; lean = 0.; }
+        vec3 c = mix(vec3(.044, .112, .021), vec3(.074, .160, .030), .5 + (s - .5) * .42 + lean * .30 * (1. - .45 * V.y));
+        c *= .80 + .26 * n1.r + .16 * n2.g; c *= .80 + .24 * n3.b + .16 * n4.b;
+        c = mix(c, c * vec3(1.26, 1.06, .72), smoothstep(.42, .9, n1.g) * .45);                  // slightly drier patches
+        float shade = mix(.34, bl.r, gNear); c *= mix(1., .50 + 1.45 * shade, .92); c *= .86 + .40 * bm.r; c = mix(c, vec3(.150, .150, .058) * (.5 + shade), smoothstep(.55, .85, bl.g) * gNear * .8);
+        gSlope = (bl.ba - .5) * gNear;
         // Tired turf: goalmouths, the centre spot, the strip the assistants run.
         float gm = exp(-dot((q - vec2(50.6, 0.)) * vec2(.36, .24), (q - vec2(50.6, 0.)) * vec2(.36, .24))) + .5 * exp(-dot(P, P) * .06) + .35 * exp(-pow((q.y - 35.2) * 1.6, 2.));
-        c = mix(c, vec3(.155, .125, .062) * (.7 + .6 * n3.g), clamp(gm * uWear * smoothstep(.25, .75, n2.r * .6 + n3.g * .5) * 1.25, 0., .8));
-        float d = lines(P), a = clamp((.06 + px * .5 - d) / max(px, .004), 0., 1.) * min(1., .13 / max(px, .02) + .25);
-        c = mix(c, vec3(.80, .83, .78) * (.86 + .2 * n3.b), a * (.86 + .14 * n4.r));
+        c = mix(c, vec3(.150, .118, .056) * (.7 + .6 * n3.g) * (.7 + .6 * shade), clamp(gm * uWear * smoothstep(.25, .75, n2.r * .6 + n3.g * .5) * 1.25, 0., .8));
+        c = mix(c, c * vec3(1.16, 1.14, 1.08) + vec3(.008, .012, .004), pow(1. - V.y, 5.) * .75);                                                        // the haze of blade tips along the ground
+        gPool = uWet * smoothstep(.42, .78, n1.b * .55 + n2.r * .30 + n3.g * .22); c *= 1. - .30 * uWet; c = mix(c, c * .72, gPool);
+        float d = lines(P);
+        if (uSnow > 0.) { vec2 R = mat2(.8, .6, -.6, .8) * P; vec3 m1 = texture2D(uNoise, R * .061 + .17).rgb, m2 = texture2D(uNoise, R.yx * .173 + .41).rgb; float cover = smoothstep(.98 - uSnow * .56, 1.26 - uSnow * .56, n1.g * .30 + m1.b * .34 + m2.b * .30 + n2.g * .16 + (bl.r - .4) * .26 * gNear) * smoothstep(.20, .60, d) * (1. - .55 * exp(-dot(P * vec2(.03, .05), P * vec2(.03, .05)))); if (q.x > 54.5 || q.y > 36.) cover = mix(cover, 1., .8); c = mix(c, vec3(.70, .76, .84) * (.84 + .22 * m2.b), cover * .90); }
+        float a = clamp((.06 + px * .5 - d) / max(px, .004), 0., 1.) * min(1., .13 / max(px, .02) + .25); gLine = a;
+        c = mix(c, vec3(.76, .79, .74) * (.80 + .2 * n3.b) * mix(1., .55 + .75 * shade, gNear), a * mix(.94, smoothstep(.12, .42, bl.r + n4.r * .3) * .96, gNear));
         diffuseColor.rgb = c;
-      }`);
+      }`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.95, .62, uWet), .16, gPool * .85);').replace('#include <normal_fragment_maps>', `{ vec2 k = gSlope * mix(1.5, .35, gPool); normal = normalize(mat3(viewMatrix) * vec3(-k.x, 1., -k.y)); }`)
+      .replace('#include <lights_fragment_begin>', 'material.specularColorBlended *= mix(.35, 1., uWet);\n#include <lights_fragment_begin>');
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PITCH.L + 24, PITCH.W + 24), mat);
   mesh.rotation.x = -Math.PI / 2; mesh.receiveShadow = true; mesh.userData.uniforms = uniforms;

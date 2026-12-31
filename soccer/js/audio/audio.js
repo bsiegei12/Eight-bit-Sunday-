@@ -17,8 +17,10 @@ export class Audio {
     this.loop(this.brown, 'lowpass', 420, 0.5, 0.5, this.bed); this.murmur = this.loop(this.voices, 'bandpass', 620, 0.45, 0.9, this.bed); this.loop(this.noise, 'bandpass', 1500, 0.4, 0.035, this.bed);
     this.roar = c.createGain(); this.roar.gain.value = 0; this.roar.connect(this.crowd);
     this.loop(this.voices, 'bandpass', 900, 0.5, 1.6, this.roar, 1.28); this.loop(this.noise, 'bandpass', 1100, 0.6, 0.35, this.roar); this.loop(this.brown, 'lowpass', 700, 0.5, 0.6, this.roar, 1.4);
+    this.rain = c.createGain(); this.rain.gain.value = 0; this.rain.connect(this.fx); this.loop(this.noise, 'bandpass', 3400, 0.35, 0.16, this.rain); this.loop(this.brown, 'lowpass', 900, 0.4, 0.22, this.rain, 1.3);
     this.applyVolumes();
   }
+  weather(amount) { if (this.ctx) this.rain.gain.setTargetAtTime(amount * 0.55, this.ctx.currentTime, 0.4); }
   applyVolumes() { if (!this.ctx) return; const s = store.settings; this.master.gain.value = s.master; this.crowd.gain.value = s.crowd * 0.55; this.fx.gain.value = s.effects; }
   makeNoise(sec, brown) { const c = this.ctx, b = c.createBuffer(2, sec * c.sampleRate, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = brown ? l * brown + w * (1 - brown) : w; d[i] = brown ? l * 3.2 : w; } const f = 0.25 * c.sampleRate; for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + d[d.length - f + i | 0] * (1 - k); } } return b; }
   /** Thousands of short voiced grains at random pitches: from a distance it reads as a crowd. */

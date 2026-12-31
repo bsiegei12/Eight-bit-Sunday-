@@ -6,6 +6,7 @@ import { db } from '../../data/db.js';
 import { bestAwayKit, kitsClash } from '../../data/teams.js';
 import { LEVELS, SLIDERS, levelById, makeProfile } from '../../sim/difficulty.js';
 import { TIMES } from '../../render/stadium.js';
+import { CONDITIONS } from '../../data/weather.js';
 
 const PLAY = { possession: 'Patient passing side', press: 'High pressing side', direct: 'Direct, early balls forward', counter: 'Sits deep and breaks fast', balanced: 'Balanced side' };
 const lengths = [2, 3, 4, 5, 6, 8, 10, 15];
@@ -32,7 +33,8 @@ export const kickoffScreens = {
       h('button.row.go', { 'data-nav': '', 'data-key': 'difficulty', onclick: () => ui.open('difficulty') }, h('span.lb', 'Difficulty', h('small', s.adaptive ? 'Adapts to your results' : changed ? `${changed} ${changed > 1 ? 'sliders' : 'slider'} changed` : 'Level and sliders')), h('b', L.name), h('i.chev')),
       stepper(ui, { label: 'Half length', options: lengths.map(n => [n, `${n} minutes`]), value: s.halfMinutes, onChange: v => { s.halfMinutes = v; save(); } }),
       h('button.row.go', { 'data-nav': '', 'data-key': 'ground', onclick: () => ui.open('clubs', { title: 'Stadium', grounds: true, value: s.stadium === 'home' ? s.home : s.stadium, onPick: id => { s.stadium = id === s.home ? 'home' : id; save(); } }) }, h('span.lb', 'Stadium'), h('b', (s.stadium === 'home' ? T.home : db.team(s.stadium) || T.home).stadium), h('i.chev')),
-      stepper(ui, { label: 'Kick-off', options: Object.entries(TIMES).map(([k, v]) => [k, v.name]), value: s.time, onChange: v => { s.time = v; save(); } }),
+      stepper(ui, { label: 'Kick-off', options: Object.entries(TIMES).map(([k, v]) => [k, v.name]), value: s.time, onChange: v => { s.time = v; save(); g.dressBackdrop?.(); } }),
+      stepper(ui, { label: 'Weather', options: [...Object.entries(CONDITIONS).map(([k, v]) => [k, v.name]), ['any', 'Leave to chance']], value: s.weather, onChange: v => { s.weather = v; save(); g.dressBackdrop?.(); } }),
       h('button.row.go', { 'data-nav': '', 'data-key': 'rules', onclick: () => ui.open('rules') }, h('span.lb', 'Match rules', h('small', rulesText(s))), h('i.chev')),
       clash ? h('p.warn', { role: 'status' }, 'These strips look alike. Change one to tell the sides apart.') : null);
     return ui.page({
