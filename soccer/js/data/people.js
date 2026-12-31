@@ -17,10 +17,12 @@ const HEIGHT = { GK: 190, CB: 187, ST: 183, CDM: 183, CM: 180, LB: 179, RB: 180,
 
 /** Attributes of a player at a given level and age. Attributes from a source or an editor keep their shape as the player develops. */
 export function attributesOf(p, ovr = p.ovr, age = p.age) {
-  const key = Math.round(ovr) + '|' + Math.floor(age) + '|' + p.pos + '|' + (p.edit ? JSON.stringify(p.edit) : ''); if (p._ak === key) return p._a; const by = Math.round(ovr) - Math.round(p.ovr0 ?? p.ovr), known = {};
-  for (const [k, v] of Object.entries(p.known || {})) known[k] = clamp(Math.round(v + by * 0.9 - (by < 0 && (k === 'sprint' || k === 'acceleration') ? 2 : 0)), 5, 99); Object.assign(known, p.edit?.attrs);
-  const a = makeAttributes({ seed: 'p-' + p.id, pos: p.pos, ovr: Math.round(ovr), age: Math.floor(age), height: p.height || HEIGHT[p.pos], styles: p.styles, known }); Object.defineProperty(p, '_ak', { value: key, writable: true, configurable: true, enumerable: false }); Object.defineProperty(p, '_a', { value: a, writable: true, configurable: true, enumerable: false }); return a;
+  if (p.tag === 'user') { const key = 'u' + (p.rev || 0) + '|' + p.pos; if (p._ak !== key) { const a = {}; for (const k in p.known) a[k] = clamp(Math.floor(p.known[k]), 1, 99); keep(p, key, a); } return p._a; }          // a created player's attributes are his own, one by one
+  const key = Math.round(ovr) + '|' + Math.floor(age) + '|' + p.pos + '|' + (p.edit ? JSON.stringify(p.edit) : '') + (p.shape ? JSON.stringify(p.shape) : ''); if (p._ak === key) return p._a; const by = Math.round(ovr) - Math.round(p.ovr0 ?? p.ovr), known = {};
+  for (const [k, v] of Object.entries(p.known || {})) known[k] = clamp(Math.round(v + by * 0.9 - (by < 0 && (k === 'sprint' || k === 'acceleration') ? 2 : 0) + (p.shape?.[k] || 0)), 5, 99); Object.assign(known, p.edit?.attrs);
+  const a = makeAttributes({ seed: 'p-' + p.id, pos: p.pos, ovr: Math.round(ovr), age: Math.floor(age), height: p.height || HEIGHT[p.pos], styles: p.styles, known, bias: p.shape || null }); keep(p, key, a); return a;
 }
+function keep(p, key, a) { for (const [k, value] of [['_ak', key], ['_a', a]]) Object.defineProperty(p, k, { value, writable: true, configurable: true, enumerable: false }); }
 
 /** Fill in what a record leaves open: height, foot, styles, look. Estimated values are noted in `est` (1 position, 2 foot, 4 height). */
 export function round(p, pool) {
@@ -32,10 +34,12 @@ export function matchReady(p, ovr = p.ovr, age = p.age) { return { ...p, ...attr
 
 const pickName = (rng, pool) => { const [f, l] = pools[pool] || pools.eng || [['Alex'], ['Player']]; return [rng.pick(f), rng.pick(l)]; };
 const curve = pos => (pos === 'GK' ? 30 : 27.5);
+/** What a player of this level and age can still become. u: 0..1, how promising. The nearer to the top, the less room is left. */
+export const promise = (ovr, age, pos, u) => clamp(ovr + Math.max(0, curve(pos) - age) * clamp((96 - ovr) / 22, 0.12, 1.25) * (0.6 + 0.75 * u), ovr, 95);
 /** Make up a player. The same seed gives the same player. */
 export function makePerson(rng, { id, nation, pool, pos, ovr, age, day, number = 0, potential = null, club = '' }) {
   const [first, last] = pickName(rng, pool), p = { id, first, last, nation, pos, alt: [], dob: Math.round(day - age * 365.25 - rng.next() * 300), number, ovr: Math.round(clamp(ovr, 40, 94) * 10) / 10, caps: 0, est: 7, gen: 1, club };
-  p.potential = Math.round(clamp(potential ?? p.ovr + Math.max(0, curve(pos) - age) * (0.9 + rng.next() * 1.1), p.ovr, 95) * 10) / 10; const near = { CB: ['LB', 'RB', 'CDM'], LB: ['LM', 'CB'], RB: ['RM', 'CB'], CDM: ['CM', 'CB'], CM: ['CDM', 'CAM'], CAM: ['CM', 'LW', 'RW'], LM: ['LW', 'LB'], RM: ['RW', 'RB'], LW: ['RW', 'ST', 'LM'], RW: ['LW', 'ST', 'RM'], ST: ['LW', 'RW', 'CAM'], GK: [] }[pos]; if (near.length && rng.chance(0.55)) p.alt = [rng.pick(near)];
+  p.potential = Math.round(clamp(potential ?? promise(p.ovr, age, pos, rng.next()), p.ovr, 95) * 10) / 10; const near = { CB: ['LB', 'RB', 'CDM'], LB: ['LM', 'CB'], RB: ['RM', 'CB'], CDM: ['CM', 'CB'], CM: ['CDM', 'CAM'], CAM: ['CM', 'LW', 'RW'], LM: ['LW', 'LB'], RM: ['RW', 'RB'], LW: ['RW', 'ST', 'LM'], RW: ['LW', 'ST', 'RM'], ST: ['LW', 'RW', 'CAM'], GK: [] }[pos]; if (near.length && rng.chance(0.55)) p.alt = [rng.pick(near)];
   return round(p, pool);
 }
 

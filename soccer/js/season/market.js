@@ -32,6 +32,16 @@ function buy(W, c) {
   if (!b) return; const [p, ask] = b, mine = W.hooks.mineClub?.(p.club); if (mine) { W.hooks.offer?.(p, c, nice(ask * (0.8 + r.next() * 0.35))); return; } if (p.tag === 'user') return;
   const years = p.age < 24 ? 5 : p.age < 28 ? 4 : p.age < 31 ? 3 : p.age < 34 ? 2 : 1; W.move(p, c.id, { fee: p.club || p.clubName ? nice(ask * (0.95 + r.next() * 0.2)) : 0, years }); p.clubName = ''; if (c.squad.length > 29) sell(W, c);
 }
+/** Clubs short of players sign the best free agents they can get. */
+export function topUp(W, min = 23) {
+  const free = [...W.free].map(id => W.p.get(id)).filter(p => p && !p.club && !p.clubName && !p.tag).sort((a, b) => b.o - a.o); if (!free.length) return; const clubs = [...W.c.values()].filter(c => c.lg && !W.hooks.mineClub?.(c.id)).sort((a, b) => b.rep - a.rep);
+  for (const c of clubs) {
+    const gks = c.squad.filter(p => p.pos === 'GK').length; let n = Math.max(min - c.squad.length, gks < 2 ? 1 : 0); if (n <= 0) continue; const lvl = level(c), short = needs(c).filter(q => q.thin || q.gap > 1).map(q => q.pos);
+    for (n = Math.min(n, 4); n > 0; n--) { const gk = c.squad.filter(p => p.pos === 'GK').length < 2, ok = p => p.o <= lvl + 3 && p.o > lvl - 14 && (gk ? p.pos === 'GK' : p.pos !== 'GK'); let i = free.findIndex(p => ok(p) && (gk || short.includes(p.pos))); if (i < 0) i = free.findIndex(ok); if (i < 0) break; const [p] = free.splice(i, 1); W.move(p, c.id, { years: p.age < 24 ? 3 : p.age < 31 ? 2 : 1 }); }
+    // Nobody suitable left: promote from the academy.
+    if (!c.squad.some(p => p.pos === 'GK')) W.addYouth(c, lvl, W.nationOf(c), { age: 18 + W.rng.next() * 2, pos: 'GK' }); while (c.squad.length < 19) W.addYouth(c, lvl, W.nationOf(c), { age: 17 + W.rng.next() * 2 });
+  }
+}
 /** Too many players: put somebody on the list, lend a youngster out. */
 function sell(W, c) {
   const r = W.rng, lvl = level(c), kids = c.squad.filter(p => p.age <= 21 && p.o < lvl - 6 && !p.loan && p.pot > lvl - 8); if (kids.length && r.chance(0.55)) { const p = r.pick(kids), to = [...W.c.values()].filter(t => t.lg && t.id !== c.id && !W.hooks.mineClub?.(t.id) && t.squad.length < 27 && Math.abs(level(t) - p.o - 1.5) < 3 && (t.nat === c.nat || r.chance(0.15))); if (to.length) { const [y, m] = ymd(W.day); W.move(p, r.pick(to).id, { loan: { from: c.id, until: day(m > 6 ? y + 1 : y, 7, 1) } }); return; } }

@@ -92,9 +92,9 @@ export const STYLES = {
 
 /**
  * Build a full set of attributes around a level, reproducibly from the seed.
- * known: attributes that are fixed because a source or an editor gave them.
+ * known: attributes that are fixed because a source or an editor gave them. bias: what training has pushed, on top of the usual shape.
  */
-export function makeAttributes({ seed, pos, ovr, age = 26, height = 180, styles = [], known = {} }) {
+export function makeAttributes({ seed, pos, ovr, age = 26, height = 180, styles = [], known = {}, bias = null }) {
   const r = new RNG(typeof seed === 'string' ? hashString(seed) : seed), gk = pos === 'GK', d = { pos }, sh = SHAPE[pos];
   for (const k of ATTRS) {
     let v;
@@ -113,6 +113,7 @@ export function makeAttributes({ seed, pos, ovr, age = 26, height = 180, styles 
   const old = Math.max(0, age - 29), young = Math.max(0, 23 - age);
   if (!gk) { d.sprint -= old * 1.6; d.acceleration -= old * 1.7; d.agility -= old * 0.9; d.stamina -= old * 1.1 + young * 0.6; d.composure += old * 0.4 - young * 0.8; d.reactions += old * 0.2 - young * 0.5; d.strength -= young * 1.1; d.vision += old * 0.4 - young * 0.4; }
   for (const s of styles) for (const [k, v] of Object.entries(STYLES[s]?.tilt || {})) d[k] += v;
+  if (bias) for (const k in bias) d[k] += bias[k];
   Object.assign(d, known);
   // Shift the free attributes that count until the overall comes out at the level asked for.
   const w = WEIGHTS[pos], free = Object.keys(w).filter(k => !(k in known));

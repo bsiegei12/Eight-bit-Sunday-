@@ -32,7 +32,11 @@ def rate(people, clubs, nations):
         v += p.get('adj', 0)
         if a < 20.5 and share is None: v -= (20.5 - a) * 1.2
         if a > 33.5: v -= (a - 33.5) * 0.7
-        p['ovr'] = max(45, min(94, v)); grow = max(0, 27.5 - a); p['pot'] = min(95, p['ovr'] + grow * (1.15 + 0.7 * rnd(p['id'] + 'pot')) + (1.5 if a < 23 and p['ovr'] > 76 else 0)) if grow else p['ovr']
+        p['ovr'] = max(45, min(94, v)); p['pot'] = promise(p['ovr'], a, p['pos'], rnd(p['id'] + 'pot'))
+
+def promise(o, a, pos, u):
+    """What a player can still become. The nearer to the top, the less room is left. Same rule as promise() in js/data/people.js."""
+    return max(o, min(95, o + max(0, (30 if pos == 'GK' else 27.5) - a) * max(0.12, min(1.25, (96 - o) / 22)) * (0.6 + 0.75 * u)))
 
 def guess(p):
     """A finer position from a broad one and the shirt number, used only when no source gives it (marked as estimated)."""

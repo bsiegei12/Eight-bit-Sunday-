@@ -101,4 +101,5 @@ export function nationField(W, id, y, noise = 1.6) {
   if (id === 'wc') { const q = { UEFA: 16, CAF: 10, AFC: 8, CONMEBOL: 6, CONCACAF: 6, OFC: 1 }; for (const c in q) out.push(...take(of(c), q[c])); const left = ['CAF', 'AFC', 'CONMEBOL', 'CONCACAF', 'OFC'].flatMap(of).filter(t => !out.includes(t)).sort((a, b) => str.get(b) - str.get(a)); while (out.length < 48) out.push(left.shift()); } else if (id === 'copa') out = [...of('CONMEBOL').slice(0, 10), ...of('CONCACAF').slice(0, 6)]; else out.push(...take(of('UEFA'), T.teams));
   return [...host.filter(h => out.includes(h)), ...out.filter(t => !host.includes(t)).sort((a, b) => str.get(b) - str.get(a))].slice(0, T.teams);
 }
-function strengthOf(W, code) { const l = W.natSquad('nt-' + code).slice().sort((a, b) => b.o - a.o).slice(0, 14); return l.length ? l.reduce((s, p) => s + p.o, 0) / l.length : 55; }
+/** Level of a country's best fourteen; places nobody in this world can fill count as a little below the country's usual level. */
+function strengthOf(W, code) { if (W._str?.d !== W.day) { const m = {}; for (const p of W.p.values()) (m[p.nation] ||= []).push(p.o); W._str = { d: W.day, m }; } const l = (W._str.m[code] || []).sort((a, b) => b - a).slice(0, 14), usual = (db.nations.get(code)?.strength ?? 60) - 4; while (l.length < 14) l.push(usual); return l.reduce((s, v) => s + v, 0) / 14; }

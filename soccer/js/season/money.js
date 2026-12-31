@@ -17,4 +17,6 @@ export const ticket = rep => 9 + Math.max(0, rep - 40) ** 1.35 * 0.32;
 export const commercial = rep => Math.exp(0.0975 * rep - 3.87) * 1e6;
 /** Expected yearly income: television and prizes, tickets, sponsors. */
 export function income(c, place = 0.5) { const L = LEAGUES[c.lg] || {}, gate = c.team.capacity * fill(c) * ticket(c.rep) * 22; return { tv: (L.pot || 1) * 1e6 * (1.3 - place * 0.6), gate, sponsors: commercial(c.rep) }; }
+/** Running a club costs more than its players: grounds, staff, travel. */
+export const upkeep = c => (c.inc || 0) * 0.27 / 52;
 export const fill = c => clamp(0.62 + (c.rep - 55) * 0.009 + (c.form || 0) * 0.05, 0.35, 0.99);

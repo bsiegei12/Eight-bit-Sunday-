@@ -61,7 +61,7 @@ export class Match {
       t.base = { ...t.tactics }; t.autoMentality = !!l.autoMentality;
       const slots = FORMATIONS[t.formation];
       t.paceMul = this.paceOf(t);
-      t.players = l.xi.map((d, i) => { const p = new Player(t, d, slots[i], i); p.role = l.roles?.[i] ? roleById(slots[i].pos, l.roles[i]) : naturalRole(d, slots[i].pos); if (d.fitness !== undefined) p.fitness = d.fitness; return p; });
+      t.players = l.xi.map((d, i) => { if (!d) return null; const p = new Player(t, d, slots[i], i); p.role = l.roles?.[i] ? roleById(slots[i].pos, l.roles[i]) : naturalRole(d, slots[i].pos); if (d.fitness !== undefined) p.fitness = d.fitness; return p; }).filter(Boolean);
       t.captain = l.captain || t.data.captain || t.players.reduce((a, p) => (p.data.ovr + p.data.age * 0.8 > a.data.ovr + a.data.age * 0.8 ? p : a)).id;
       t.takers = l.takers || {};
       t.bench = l.bench.slice();
@@ -78,8 +78,15 @@ export class Match {
     this.kickoffTeam = this.teams[0];
     this.tick = 0;
     this.phase = 'dead'; this.phaseT = 0; this.linger = 0; this.restart = null;
+    if (opts.start) this.joinAt(opts.start);
     this.setRestart('kickoff', this.kickoffTeam, 0, 0);
     this.placeRestart(true);
+  }
+
+  /** Begin in the middle: a substitute comes on, or somebody takes over a match that was being simulated. s: { clock, goals, log, subsLeft, booked: [ids] } */
+  joinAt(s) {
+    this.from = this.clock = s.clock; this.half = s.clock >= 45 ? 2 : 1; if (this.half === 2) for (const t of this.teams) t.dir *= -1; this.kickoffTeam = this.teams[this.half === 2 ? 1 : 0]; this.log = (s.log || []).slice();
+    this.teams.forEach((t, i) => { t.goals = s.goals[i]; t.subsLeft = s.subsLeft?.[i] ?? 5; for (const p of t.players) { p.on = s.clock; if (s.booked?.includes(p.id)) p.yellow = 1; } if (t.players.length < 11) this.reshape(t); });
   }
 
   get players() { return this._all && this._ver === this.rosterVersion ? this._all : (this._ver = this.rosterVersion, this._all = [...this.teams[0].players, ...this.teams[1].players]); }
@@ -426,6 +433,7 @@ export class Match {
     if (promising || (dead && this.restart?.type === 'penalty')) return false;
     const R = this.rules, level = this.total(0) === this.total(1), pens = level && (R.penalties ?? R.extraTime);
     this.next = this.half === 1 ? 2 : this.half === 2 ? (level && R.extraTime ? 3 : pens ? 5 : 0) : this.half === 3 ? 4 : pens ? 5 : 0;
+    if (this.half === 1) this.htScore = this.teams.map(t => t.goals);
     this.phase = this.next ? 'halftime' : 'fulltime'; this.phaseT = 0;
     this.emit(this.phase, { next: this.next });
     return true;
