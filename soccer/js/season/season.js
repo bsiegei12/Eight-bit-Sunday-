@@ -52,8 +52,9 @@ function qualify(W) {
 export function playoffs(W, year = W.year) {
   let fresh = false; for (const id of Object.keys(PLAYOFFS)) { const lo = W.comps[compKey(id, year)], L0 = LEAGUES[id], up = L0.above && W.comps[compKey(L0.above, year)], key = compKey(id + 'po', year); if (!lo?.champ || W.comps[key] || (L0.above && !up?.champ)) continue; W.comps[key] = makePlayoff(id, year, up ? standings(up).map(r => r.id) : [], standings(lo).map(r => r.id), W.day + 5); fresh = true; } return fresh;
 }
-function moveUpDown(W, year) {
+function moveUpDown(W, year, cal) {
   const news = []; for (const id of Object.keys(LEAGUES)) {
+    if (!!LEAGUES[id].cal !== cal) continue;
     const lo = LEAGUES[id].above && W.comps[compKey(id, year)], up = lo && W.comps[compKey(LEAGUES[id].above, year)]; if (!lo || !up) continue; const U = LEAGUES[up.id], tu = standings(up).map(r => r.id), tl = standings(lo).map(r => r.id), po = W.comps[compKey(id + 'po', year)]?.champ, rise = tl.slice(0, LEAGUES[id].up || 0), fall = tu.slice(-(U.down || 0));
     if (po) { if (tl.includes(po)) { if (!rise.includes(po)) rise.push(po); if (U.duel) fall.push(tu[U.duel - 1]); } } const n = Math.min(rise.length, fall.length); fall.sort((a, b) => tu.indexOf(b) - tu.indexOf(a));
     for (const c of rise.slice(0, n)) { const x = W.c.get(c); x.lg = up.id; x.rep = Math.min(99, x.rep + 3.5); x.cash += 4e6 * U.rich; news.push(['up', c, up.id]); } for (const c of fall.slice(0, n)) { const x = W.c.get(c); x.lg = id; x.rep = Math.max(12, x.rep - 3); news.push(['down', c, id]); }
@@ -80,7 +81,7 @@ function teamOf(rows) { const want = { GK: 1, RB: 1, CB: 2, LB: 1, CM: 2, CAM: 1
 function wrap(W, cal) {
   const comps = Object.values(W.comps).filter(k => isCal(k) === cal && (cal ? k.year < ymd(W.day)[0] : k.type === 'intl' || k.year <= W.year)); for (const k of comps) if (!cal || LEAGUES[k.id]) for (const m of k.m) if (!m.x) W.apply(m, W.sim(m));
   const year = comps[0]?.year ?? W.year, A = awards(W, comps), H = { year, cal, at: W.day, comps: comps.map(k => ({ id: k.id, src: k.src, type: k.type, name: k.name, champ: k.champ, second: k.second, who: k.champ && W.name(k.champ), top: leaders(W, k, 'goals', 3).map(r => [r.p.id, r.p.name, r.v]), table: k.type === 'league' ? standings(k).map(r => [r.id, r.pts, r.gd]) : undefined })), awards: A };
-  if (!cal && W.scope === 'real') W.euro = qualify(W); drift(W, comps); H.moves = moveUpDown(W, year);
+  if (!cal && W.scope === 'real') W.euro = qualify(W); drift(W, comps); H.moves = moveUpDown(W, year, cal);
   // One line per player and season for the career history.
   const by = new Map(); for (const k of comps) for (const [id, s] of Object.entries(k.sc)) { const t = by.get(id) || by.set(id, { all: new Array(s.length).fill(0), lg: [0, 0, 0] }).get(id); for (let i = 0; i < s.length; i++) t.all[i] += s[i]; if (k.type === 'league') { t.lg[0] += s[L.apps]; t.lg[1] += s[L.goals]; t.lg[2] += s[L.assists]; } }
   for (const [id, { all: s, lg }] of by) { const p = W.p.get(id); if (!p) continue; const c = W.c.get(p.club); p.hist.push([year, p.club, c?.lg || '', s[L.apps], s[L.goals], s[L.assists], s[L.cleanSheets], Math.round(s[L.rating] / Math.max(1, s[L.apps])), s[L.mins], Math.round(p.o * 10) / 10, ...lg]); if (p.hist.length > 6 && p.o < 78 && !p.tag) p.hist.shift(); if (!cal) p.yel = 0; }

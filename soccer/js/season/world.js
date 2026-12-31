@@ -4,12 +4,12 @@ import { RNG, clamp, lerp, hashString } from '../core/math.js';
 import { db, tacticsFor } from '../data/db.js';
 import { attributesOf, makePerson, matchReady, round } from '../data/people.js';
 import { FORMATIONS, familiarity as fam } from '../data/formations.js';
-import { LEAGUES, CUPS, CONT } from './rules.js';
+import { LEAGUES, CUPS, CONT, INTL } from './rules.js';
 import { ageOn, day as dayAt, ymd, windows, weekday } from './cal.js';
-import { table, standings, record, settle, levelRules, compKey } from './comp.js';
+import { table, standings, record, settle, levelRules, compKey, makeTournament, makeContinental, makeCup } from './comp.js';
 import { quickMatch, L, LINE } from './quick.js';
 import { valueOf, wageOf, nice, income, ticket, fill, upkeep } from './money.js';
-import { openSeason, closeSeason, openCalendar, closeCalendar, summer, playoffs } from './season.js';
+import { openSeason, closeSeason, openCalendar, closeCalendar, summer, playoffs, nationField, euroField, membership as membershipOf } from './season.js';
 import { develop, youngster, top } from './growth.js';
 import { cpuMarket, renewals, topUp } from './market.js';
 
@@ -31,6 +31,23 @@ export class World {
     if (scope === 'original') db.leagues.find(l => l.id === 'original').clubs.forEach((id, i) => W.addClub(db.team(id), i < 12 ? 'orig1' : 'orig2')); else { for (const l of db.leagues) if (l.kind === 'club') for (const id of l.clubs) W.addClub(db.team(id), l.id); for (const t of db.clubs.values()) if (!t.league) W.addClub(t, ''); }
     if (scope === 'real') for (const r of db.people.values()) if (!r.club && r.clubName) W.addPlayer(r, '');
     W.squads(); W.base = top(W); for (const c of W.c.values()) W.fund(c, true); openSeason(W, 2026); if (scope === 'real') openCalendar(W, 2026); W.index(); return W;
+  }
+  /**
+   * One competition on its own, without leagues, money or transfers: a tournament for national teams, a European cup or a domestic cup.
+   * The World Cup of 2026 uses its real groups and squads; every other field is worked out from the database.
+   */
+  static single({ seed = 1, id }) {
+    const W = new World(); W.rng = new RNG(seed); W.seed = seed; W.scope = 'cup'; W.year = 2026; W.day = dayAt(2026, 8, 1); W.fixed = {}; let k; const I = INTL[id];
+    if (I) {
+      const y = I.first, groups = id === 'wc' && db.cup?.groups ? db.cup.groups.map(g => g.map(c => 'nt-' + c)) : null, teams = groups ? groups.flat() : nationField(null, id, y, 0); W.year = y; W.day = dayAt(y, ...I.from) - 3;
+      for (const t of teams) { const code = t.slice(3); W.fixed[code] = db.nationSquad(code).map(r => { const p = W.p.get(r.id) || W.addPlayer(r, ''); p.number = r.number; p.clubName = db.team(r.club)?.name || r.clubName || (r.gen ? 'Club not in the database' : ''); return p.id; }); }
+      k = makeTournament(id, y, { ...W.ctx, teams, groups, limit: (t, g) => g.filter(x => db.nations.get(x.slice(3)).conf === db.nations.get(t.slice(3)).conf).length < 4 });
+    } else {
+      const C = CUPS[id], put = (l, lg) => { for (const c of l) if (!W.c.has(c)) W.addClub(db.team(c), lg); }; if (id === 'orig_cup') db.leagues.find(l => l.id === 'original').clubs.forEach((c, i) => put([c], i < 12 ? 'orig1' : 'orig2')); else for (const l of db.leagues) if (l.kind === 'club' && (CONT[id] || LEAGUES[l.id].nat === C.nat)) put(l.clubs, l.id); if (CONT[id]) for (const t of db.clubs.values()) if (!t.league) put([t.id], '');
+      if (CONT[id]) { const E = euroField(W, 2026), keep = new Set(E[id]); for (const c of [...W.c.values()]) if (!keep.has(c.id)) { for (const [pid, p] of W.p) if (p.club === c.id) W.p.delete(pid); W.c.delete(c.id); } W._ctx = null; k = makeContinental(id, E[id], 2026, W.ctx); W.day = Math.min(...k.m.map(m => m.d)) - 3; } else { const t = Object.values(membershipOf(W)).flat(); k = makeCup(id, t, 2026, W.ctx); W.day = Math.min(...k.m.map(m => m.d)) - 3; }
+      W.squads();
+    }
+    W.start = W.day; for (const p of W.p.values()) { p.age = ageOn(p.dob, W.day); p.fitDay = W.day; } W.free.clear(); W.comps[k.key] = k; W.index(); return W;
   }
   addClub(t, lg) {
     const LG = LEAGUES[lg], level = t.level ?? t.strength, c = { id: t.id, team: t, lg, nat: t.nat || LG?.nat || '', rep: clamp((level * 0.6 + (t.long ?? level) * 0.4 - 50) * 2.5 + (t.extra || 0), 12, 99), cash: 0, tb: 0, wb: 0, fm: t.formation, tac: { ...t.tactics }, form: 0, squad: [], conf: t.extra && t.nat === 'USA' ? t.extra : t.conf };
@@ -86,7 +103,7 @@ export class World {
   }
   /** The best squad a country can call on, worked out afresh when players have changed. */
   natSquad(id) {
-    const code = id.slice(3), box = this.nat.get(code); if (box && this.day - box.d < 45) return box.l; const pool = (this._nat && this._natDay === this.day ? this._nat : (this._natDay = this.day, this._nat = [...this.p.values()].reduce((m, p) => ((m.get(p.nation) || m.set(p.nation, []).get(p.nation)).push(p), m), new Map()))).get(code) || [], cap = { GK: 3, CB: 5, LB: 2, RB: 2, CDM: 3, CM: 4, CAM: 2, LM: 2, RM: 2, LW: 3, RW: 3, ST: 4 }, n = {}, l = [];
+    const code = id.slice(3), box = this.nat.get(code); if (this.fixed?.[code]) return this.fixed[code].map(i => this.p.get(i)); if (box && this.day - box.d < 45) return box.l; const pool = (this._nat && this._natDay === this.day ? this._nat : (this._natDay = this.day, this._nat = [...this.p.values()].reduce((m, p) => ((m.get(p.nation) || m.set(p.nation, []).get(p.nation)).push(p), m), new Map()))).get(code) || [], cap = { GK: 3, CB: 5, LB: 2, RB: 2, CDM: 3, CM: 4, CAM: 2, LM: 2, RM: 2, LW: 3, RW: 3, ST: 4 }, n = {}, l = [];
     for (const p of pool.filter(p => !this.hurt(p) || this.hurt(p)[1] - this.day < 14).sort((a, b) => b.o + b.form - a.o - a.form)) { n[p.pos] = (n[p.pos] || 0) + 1; if (n[p.pos] <= cap[p.pos] && l.length < 26) l.push(p); }
     const N = db.nations.get(code) || { pool: 'eng', strength: 60 }; if (l.length < 20 || !l.some(p => p.pos === 'GK')) { const rng = new RNG(hashString(code + this.year)), want = ['GK', 'GK', 'CB', 'CB', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CM', 'CAM', 'LW', 'RW', 'ST', 'ST', 'CB', 'CM', 'LW', 'RW', 'ST', 'CDM', 'LB', 'RB']; want.forEach((pos, i) => { if ((n[pos] || 0) < (pos === 'GK' ? 2 : want.slice(0, i + 1).filter(x => x === pos).length) && l.length < 23) { const r = makePerson(rng, { id: `n-${code}-${this.year}-${i}`, nation: code, pool: N.pool, pos, ovr: N.strength - 4 + rng.gauss(2), age: 21 + rng.next() * 9, day: this.day }), p = this.p.get(r.id) || this.addPlayer(r, ''); p.tag = 'abroad'; p.clubName ||= 'Club outside this database'; this.free.delete(p.id); n[pos] = (n[pos] || 0) + 1; l.push(p); } }); }
     this.nat.set(code, { d: this.day, l }); return l;
@@ -114,8 +131,8 @@ export class World {
   playDay() { for (const m of this.matchesOn(this.day)) if (!m.x && !this.hooks.mine?.(m)) { const c = this.comps[m.k]; if (c) this.apply(m, this.sim(m)); } }
   /** Finish today and wake up tomorrow. Call it once every match of the day has been played. */
   endDay() {
-    this.playDay(); let fresh = false; for (const k of Object.values(this.comps)) if (k.champ === null && k.m.length) { const e = settle(k, this.ctx); if (e.length) { fresh = true; for (const x of e) this.stage(x); } } if (fresh) { playoffs(this); this.index(); }
-    this.day++; const [y, mo, d] = ymd(this.day), wd = weekday(this.day);
+    this.playDay(); let fresh = false; for (const k of Object.values(this.comps)) if (k.champ === null && k.m.length) { const e = settle(k, this.ctx); if (e.length) { fresh = true; for (const x of e) this.stage(x); } } if (fresh) { if (this.scope !== 'cup') playoffs(this); this.index(); }
+    this.day++; const [y, mo, d] = ymd(this.day), wd = weekday(this.day); if (this.scope === 'cup') { this.hooks.day?.(this.day, wd, mo, d); return this.day; }
     if (wd === 1) { for (const c of this.c.values()) { const w = c.squad.reduce((s, p) => s + (p.wage || 0), 0); if (this.hooks.mineClub?.(c.id)) this.hooks.week?.(c, w); else c.cash += (c.fix || 0) / 52 - upkeep(c) - w; } }
     if (d === 1) this.month(mo, y); if (this.window()) { if (this.rng.chance(0.75)) cpuMarket(this); if (wd === 4) topUp(this); } this.hooks.day?.(this.day, wd, mo, d); return this.day;
   }
@@ -161,11 +178,11 @@ export class World {
   tidy() { for (const p of this.p.values()) for (const k of DYN) if (typeof p[k] === 'number' && !Number.isInteger(p[k])) p[k] = Math.round(p[k] * 1000) / 1000; this.squads(); this.free = new Set([...this.p.values()].filter(p => !p.club && !p.tag && !p.clubName).map(p => p.id)); this.nat.clear(); this._nat = this._pos = null; this._natDay = this._mDay = -1; }
   toJSON() {
     this.tidy();
-    const pack = p => { const o = [p.id]; for (const k of STAT) o.push(p[k] ?? 0); for (const k of DYN) o.push(p[k] ?? 0); while (o[o.length - 1] === 0) o.pop(); return o; };
-    return { v: this.v, seed: this.seed, rs: this.rng.s, scope: this.scope, year: this.year, day: this.day, start: this.start, nid: this.nid, base: this.base, trim: this.trim, coef: this.coef, euro: this.euro, old: this.old, moves: this.moves, comps: this.comps, players: [...this.p.values()].map(pack), clubs: [...this.c.values()].map(({ team, squad, ...c }) => c) };
+    const z = v => (v === '' || v === null || v === undefined || v === false ? 0 : v), pack = p => { const o = [p.id]; for (const k of STAT) o.push(z(p[k])); for (const k of DYN) o.push(z(p[k])); while (o[o.length - 1] === 0) o.pop(); return o; };
+    return { v: this.v, seed: this.seed, rs: this.rng.s, scope: this.scope, year: this.year, day: this.day, start: this.start, nid: this.nid, base: this.base, trim: this.trim, fixed: this.fixed, coef: this.coef, euro: this.euro, old: this.old, moves: this.moves, comps: this.comps, players: [...this.p.values()].map(pack), clubs: [...this.c.values()].map(({ team, squad, ...c }) => c) };
   }
   static from(s) {
-    const W = new World(); Object.assign(W, { v: s.v, seed: s.seed, scope: s.scope, year: s.year, day: s.day, start: s.start, nid: s.nid, base: s.base, trim: s.trim, coef: s.coef || {}, euro: s.euro, old: s.old || [], moves: s.moves || [], comps: s.comps }); W.rng = new RNG(1); W.rng.s = s.rs;
+    const W = new World(); Object.assign(W, { v: s.v, seed: s.seed, scope: s.scope, year: s.year, day: s.day, start: s.start, nid: s.nid, base: s.base, trim: s.trim, fixed: s.fixed, coef: s.coef || {}, euro: s.euro, old: s.old || [], moves: s.moves || [], comps: s.comps }); W.rng = new RNG(1); W.rng.s = s.rs;
     for (const r of s.players) { const p = new WP(); p.id = r[0]; STAT.forEach((k, i) => { p[k] = r[1 + i] || (k === 'alt' || k === 'styles' ? [] : r[1 + i] ?? 0); }); DYN.forEach((k, i) => { p[k] = r[1 + STAT.length + i] ?? 0; }); for (const k of ['hist', 'last5']) p[k] ||= []; for (const k of ['inj', 'loan', 'known', 'look', 'edit', 'shape', 'train']) p[k] ||= null; p.club ||= ''; p.clubName ||= ''; p.first ||= ''; p.age = ageOn(p.dob, W.day); W.p.set(p.id, p); }
     for (const c of s.clubs) W.c.set(c.id, { ...c, team: db.team(c.id), squad: [] }); W.tidy(); W.index(); return W;
   }

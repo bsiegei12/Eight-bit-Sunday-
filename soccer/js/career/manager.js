@@ -4,11 +4,10 @@ import { zones, CONT } from '../season/rules.js';
 import { interest, asking, needs } from '../season/market.js';
 import { wageOf, nice, upkeep, income } from '../season/money.js';
 import { level, youngster } from '../season/growth.js';
-import { familiarity } from '../data/formations.js';
-import { naturalRole, ROLES } from '../data/roles.js';
 import { ATTRS, ATTR_NAMES, WEIGHTS } from '../data/ratings.js';
 import { pools } from '../data/people.js';
 import { FOCUS } from './training.js';
+import { withSheet } from './sheet.js';
 
 export const STAFF = {
   assistant: ['Assistant manager', 'Everybody develops faster.'], attack: ['Attacking coach', 'Attackers develop faster.'], defence: ['Defensive coach', 'Defenders and holding midfielders develop faster.'], keepers: ['Goalkeeping coach', 'Goalkeepers develop faster.'],
@@ -22,7 +21,7 @@ export const moodWord = v => (v >= 0.8 ? 'Very happy' : v >= 0.66 ? 'Happy' : v 
 const LINE_COACH = { GK: 'keepers', CB: 'defence', LB: 'defence', RB: 'defence', CDM: 'defence', CM: 'attack', CAM: 'attack', LM: 'attack', RM: 'attack', LW: 'attack', RW: 'attack', ST: 'attack' };
 const FACILITY = [0, 3e6, 9e6, 22e6, 48e6];                                          // price of going up from level 1, 2, 3, 4
 
-export class ManagerCareer extends Career {
+export class ManagerCareer extends withSheet(Career) {
   static create({ seed = 1, scope = 'real', club, name, nation = 'ENG', injuries = true, onDay } = {}) {
     const W = World.create({ seed, scope }), U = { mode: 'manager', name, nation, club, inbox: [], trophies: [], hist: [], news: [], know: {}, short: [], deals: {}, jobs: [], bids: [], acad: [], staff: {}, fac: { training: 1, youth: 1 }, trust: 62, rep: 40, games: 0, sheet: {}, books: {}, ledger: [], plan: {}, load: 'normal', pre: [], done: [], injuries, born: W.day, rec: { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 } };
     U.rep = clamp(W.c.get(club).rep * 0.55 + 14, 25, 62); const C = new ManagerCareer(W, U), lg = W.c.get(club).lg, start = lg === 'usa1' ? dayAt(2027, 1, 18) : W.day; if (start > W.day) { U.club = ''; while (W.day < start) { W.endDay(); onDay?.(W.day); } U.club = club; U.inbox = []; } C.takeOver(club, true); return C;
@@ -42,7 +41,7 @@ export class ManagerCareer extends Career {
     const U = this.U, W = this.W, old = this.club; if (old && old.id !== id) { this.endSpell(); for (const p of this.academy()) { p.tag = 0; W.move(p, old.id); } }
     U.club = id; const c = this.club, L5 = clamp(Math.round((c.rep - 28) / 14), 1, 5); U.since = W.day; U.trust = 62; U.games = 0; U.deals = {}; U.bids = []; U.jobs = []; U.short = first ? [] : U.short; U.acad = []; U.offers = []; U.fired = 0; U.warn = 0; U.pre = []; U.spell = { p: 0, w: 0, d: 0, l: 0 }; U.fac = { training: clamp(L5 + (hashString(id + 't') % 3) - 1, 1, 5), youth: clamp(L5 + (hashString(id + 'y') % 3) - 1, 1, 5) }; U.books = { y: W.year };
     for (const k in STAFF) U.staff[k] = this.person(k, clamp(L5 + (hashString(id + k) % 3) - 1, 1, 5)); for (const p of c.squad) { p.squad = this.expectRole(p); p.share = SHARE[p.squad]; }
-    const s = W.pick(c.squad, c.fm); U.sheet = { fm: c.fm, xi: s.xi.map(p => p.id), bench: s.bench.map(p => p.id), roles: {}, takers: {}, cap: null, tac: { ...c.tac }, auto: false }; U.goals = this.setGoals(); for (let i = 0; i < 6 + L5; i++) this.addAcademy(15 + W.rng.next() * 2.4);
+    this.freshSheet(c.fm, c.tac); U.goals = this.setGoals(); for (let i = 0; i < 6 + L5; i++) this.addAcademy(15 + W.rng.next() * 2.4);
     this.post('board', first ? `Welcome to ${c.team.name}` : `Your new job: ${c.team.name}`, [`The board of ${c.team.name} is glad to have you. This season we expect this from you: ${U.goals.map(g => g.text.toLowerCase()).join('; ')}.`, `You have ${money(c.tb)} for transfers and ${money(c.wb)} a week for wages. The squad earns ${money(this.wages())} a week today.`], { from: 'The board' }); this.friendlies(3); this.candidates();
   }
   endSpell() { const U = this.U, c = this.club; if (!c) return; U.hist.push({ from: U.since, to: this.W.day, club: c.id, name: c.team.name, ...U.spell, cups: U.trophies.filter(t => t.c === c.id && t.d >= U.since).map(t => `${t.n} ${t.y}`) }); }
@@ -63,6 +62,7 @@ export class ManagerCareer extends Career {
   }
 
   // ---------------------------------------------------------------- team sheet
+  squadNow() { return this.club.squad; }
   avail(p) { return this.W.ready(p) && p.club === this.U.club; }
   /** Registered for the league: at most `max` players over 21. */
   registered(p) { const R = LEAGUES[this.club.lg]?.reg; return !R?.max || p.age <= 21 || !(this.U.cut || []).includes(p.id); }
@@ -70,25 +70,10 @@ export class ManagerCareer extends Career {
   foreign() { const R = LEAGUES[this.club.lg]?.reg; if (!R?.foreign) return null; const n = this.club.squad.filter(p => p.nation !== this.club.nat).length; return { max: R.foreign, n }; }
   register() { const o = this.overList(); this.U.cut = o ? o.list.slice(o.max).map(p => p.id) : []; }
   canPlay(p, k) { return this.avail(p) && (k?.type !== 'league' || this.registered(p)); }
-  /** Problems with the team sheet for a match: [{ p, why }] */
-  problems(m = this.nextMatch()) { const k = m && this.W.comps[m.k], out = []; for (const id of this.U.sheet.xi) { const p = this.p(id); if (!p || p.club !== this.U.club) out.push({ id, p, why: 'no longer at the club' }); else if (this.W.hurt(p)) out.push({ id, p, why: `injured (${p.inj[0].toLowerCase()})` }); else if (p.ban) out.push({ id, p, why: 'suspended' }); else if (!this.canPlay(p, k)) out.push({ id, p, why: 'not registered' }); } return out; }
-  /** Fill gaps in the sheet with the best people available. Returns what was changed. */
-  repair(m) {
-    const S = this.U.sheet, k = m && this.W.comps[m.k], slots = FORMATIONS[S.fm], sq = this.club.squad.filter(p => this.canPlay(p, k)), used = new Set(), out = []; const xi = slots.map((s, i) => { const p = this.p(S.xi[i]); if (p && this.canPlay(p, k) && !used.has(p)) { used.add(p); return p; } return null; }), bench = S.bench.map(id => this.p(id)).filter(p => p && this.canPlay(p, k) && !used.has(p));
-    xi.forEach((p, i) => { if (p) return; const near = [...bench, ...sq].filter(q => !used.has(q)); let b = null, bv = -1; for (const q of near) { const v = q.o * familiarity(q.pos, slots[i].pos, q.alt) * (0.8 + 0.2 * this.W.fitness(q)) + (bench.includes(q) ? 0.5 : 0); if (v > bv) { bv = v; b = q; } } if (!b) b = this.club.squad.find(q => !used.has(q)); if (!b) return; used.add(b); xi[i] = b; if (S.xi[i]) out.push([this.p(S.xi[i])?.last || 'Empty', b.last]); });
-    const rest = sq.filter(p => !used.has(p)).sort((a, b) => b.o - a.o), B = bench.filter(p => !used.has(p)); if (!B.some(p => p.pos === 'GK')) { const g = rest.find(p => p.pos === 'GK'); if (g) B.unshift(g); } for (const p of rest) if (B.length < 9 && !B.includes(p) && (p.pos !== 'GK' || !B.some(q => q.pos === 'GK'))) B.push(p); return { xi, bench: B.slice(0, 9), out };
-  }
-  /** Make the repairs permanent. */
-  settleSheet(m = this.nextMatch()) { const r = this.repair(m); this.U.sheet.xi = r.xi.map(p => p.id); this.U.sheet.bench = r.bench.map(p => p.id); return r.out; }
-  /** Let the assistant choose. rest: how much tired legs matter. */
-  autoPick(m = this.nextMatch(), rest = 0.3) { const S = this.U.sheet, k = m && this.W.comps[m.k], s = this.W.pick(this.club.squad.filter(p => this.canPlay(p, k)), S.fm, { rest }); S.xi = s.xi.map(p => p.id); S.bench = s.bench.map(p => p.id); }
-  /** Another formation with the same men as far as possible. */
-  setFormation(f) { const S = this.U.sheet, men = [...S.xi, ...S.bench].map(id => this.p(id)).filter(p => p && p.club === this.U.club), slots = FORMATIONS[f], xi = S.xi.map(id => this.p(id)).filter(p => p && p.club === this.U.club), used = new Set(), out = new Array(11); S.fm = f; this.club.fm = f; S.roles = {}; const order = [...slots.keys()].sort((a, b) => (slots[b].pos === 'GK') - (slots[a].pos === 'GK')); for (const i of order) { let b = null, bv = -1; for (const p of xi) { if (used.has(p)) continue; const v = familiarity(p.pos, slots[i].pos, p.alt) * 100 + p.o * 0.1; if (v > bv) { bv = v; b = p; } } if (b) { used.add(b); out[i] = b.id; } } S.xi = out; S.bench = men.filter(p => !used.has(p)).map(p => p.id).slice(0, 9); this.settleSheet(); }
   /** What the engine asks for on match day. */
   lineup(m, k) {
-    const S = this.U.sheet; if (!this.club) return null; if (S.auto) this.autoPick(m, k.type === 'cup' ? 0.6 : 0.35); const r = this.repair(m), roles = FORMATIONS[S.fm].map((s, i) => S.roles[i] || null), care = 1.14 - 0.06 * this.staff('fitness') + (this.U.load === 'hard' ? 0.2 : this.U.load === 'light' ? -0.12 : 0); return { xi: r.xi, bench: r.bench, formation: S.fm, tactics: S.tac, takers: S.takers, roles, captain: S.cap, care };
+    const S = this.U.sheet; if (!this.club) return null; if (S.auto) this.autoPick(m, k.type === 'cup' ? 0.6 : 0.35); const r = this.repair(m), care = 1.14 - 0.06 * this.staff('fitness') + (this.U.load === 'hard' ? 0.2 : this.U.load === 'light' ? -0.12 : 0); return { xi: r.xi, bench: r.bench, formation: S.fm, tactics: S.tac, takers: S.takers, captain: S.cap, care };
   }
-  sheetExtra(xi) { const S = this.U.sheet; return { roles: FORMATIONS[S.fm].map((s, i) => S.roles[i] || (xi[i] ? naturalRole(xi[i], s.pos).id : ROLES[s.pos][0].id)), captain: S.cap && xi.some(p => p?.id === S.cap) ? S.cap : null, takers: { ...S.takers } }; }
 
   // ---------------------------------------------------------------- after a match
   onResult(m, k, r) {
@@ -188,7 +173,7 @@ export class ManagerCareer extends Career {
   }
   /** Sign the papers. If the window is shut he comes when it opens. */
   complete(p, o = this.U.deals[p.id]?.offer) {
-    const W = this.W, D = this.U.deals[p.id], Q = { pid: p.id, fee: D?.fee || 0, loan: D?.kind === 'loan', share: D?.share ?? 1, wage: o?.wage, years: o?.years, role: o?.role ?? this.expectRole(p) }; delete this.U.deals[p.id]; const [y, m] = ymd(W.day); if (D?.bosman) { Q.day = dayAt(m > 6 ? y + 1 : y, 7, 1); Q.fee = 0; this.U.pre.push(Q); return `${p.name} will join on ${date(Q.day)}.`; }
+    const W = this.W, D = this.U.deals[p.id], Q = { pid: p.id, fee: D?.fee || 0, loan: D?.kind === 'loan', share: D?.share ?? 1, wage: o?.wage, years: o?.years, role: o?.role ?? this.expectRole(p) }; delete this.U.deals[p.id]; const [y, m] = ymd(W.day); if (m === 6 && !this.free(p) && !LEAGUES[this.club.lg].cal) { Q.day = dayAt(y, 7, 1); this.U.pre.push(Q); return `${p.name} will join on ${date(Q.day)}, when the new season begins.`; } if (D?.bosman) { Q.day = dayAt(m > 6 ? y + 1 : y, 7, 1); Q.fee = 0; this.U.pre.push(Q); return `${p.name} will join on ${date(Q.day)}.`; }
     if (W.window() || this.free(p)) return this.sign(p, Q); Q.day = m >= 9 ? dayAt(y + 1, 1, 1) : dayAt(y, 7, 1); this.U.pre.push(Q); return `The window is closed. ${p.name} will join on ${date(Q.day)}.`;
   }
   sign(p, q) {
@@ -237,8 +222,8 @@ export class ManagerCareer extends Career {
 
   // ---------------------------------------------------------------- the end of a season
   onReview(H, comps) {
-    const U = this.U, W = this.W, c = this.club; if (!c) return; const lg = comps.find(k => k.id === c.lg); if (!lg || (H.cal && !LEAGUES[c.lg].cal) || (!H.cal && LEAGUES[c.lg].cal)) return; const t = standings(lg), i = t.findIndex(r => r.id === c.id), rows = U.goals.map(g => { const s = this.goalState(g); return { text: g.text, now: s.now, ok: s.ok, w: g.w }; }), sum = rows.reduce((s, r) => s + (r.ok ? r.w : -r.w), 0); U.trust = clamp(U.trust + sum * 4.5, 0, 100); U.rep = clamp(U.rep + sum * 0.9 + (lg.champ === c.id ? 3 : 0), 5, 99);
-    const men = c.squad.map(p => ({ p, s: W.stats(p.id) })).filter(q => q.s[L.apps] > 4), best = f => men.sort((a, b) => f(b) - f(a))[0], bp = best(q => q.s[L.rating] / q.s[L.apps] + Math.min(20, q.s[L.apps])), tg = best(q => q.s[L.goals]); U.review = { y: H.year, club: c.id, pos: i + 1, of: t.length, pts: t[i].pts, comp: lg.name, goals: rows, trust: U.trust, cups: U.trophies.filter(q => q.y === H.year && q.c === c.id).map(q => q.n), best: bp && { id: bp.p.id, n: bp.p.name, r: bp.s[L.rating] / bp.s[L.apps] / 100, a: bp.s[L.apps] }, top: tg && { id: tg.p.id, n: tg.p.name, g: tg.s[L.goals] }, awards: H.awards.leagues.find(a => a.comp === c.lg), world: H.awards.world.slice(0, 3), books: { ...U.books }, rec: { ...U.spell } }; (U.seasons ||= []).push({ y: H.year, club: c.id, n: c.team.name, comp: lg.name, pos: i + 1, of: t.length, cups: U.review.cups }); U.kids = 0;
+    const U = this.U, W = this.W, c = this.club; if (!c) return; const lg = comps.find(k => k.type === 'league' && k.teams.includes(c.id)); if (!lg) return; const t = standings(lg), i = t.findIndex(r => r.id === c.id), rows = U.goals.map(g => { const s = this.goalState(g); return { text: g.text, now: s.now, ok: s.ok, w: g.w }; }), sum = rows.reduce((s, r) => s + (r.ok ? r.w : -r.w), 0); U.trust = clamp(U.trust + sum * 4.5, 0, 100); U.rep = clamp(U.rep + sum * 0.9 + (lg.champ === c.id ? 3 : 0), 5, 99);
+    const men = c.squad.map(p => ({ p, s: W.stats(p.id) })).filter(q => q.s[L.apps] > 4), best = f => men.sort((a, b) => f(b) - f(a))[0], bp = best(q => q.s[L.rating] / q.s[L.apps] + Math.min(20, q.s[L.apps])), tg = best(q => q.s[L.goals]); U.review = { y: H.year, club: c.id, pos: i + 1, of: t.length, pts: t[i].pts, comp: lg.name, goals: rows, trust: U.trust, cups: U.trophies.filter(q => q.y === H.year && q.c === c.id).map(q => q.n), best: bp && { id: bp.p.id, n: bp.p.name, r: bp.s[L.rating] / bp.s[L.apps] / 100, a: bp.s[L.apps] }, top: tg && { id: tg.p.id, n: tg.p.name, g: tg.s[L.goals] }, awards: H.awards.leagues.find(a => a.comp === lg.id), world: H.awards.world.slice(0, 3), books: { ...U.books }, rec: { ...U.spell } }; (U.seasons ||= []).push({ y: H.year, club: c.id, n: c.team.name, comp: lg.name, pos: i + 1, of: t.length, cups: U.review.cups }); U.kids = 0;
     if (sum > 0 && lg.champ === c.id) (U.awards ||= []).push({ d: W.day, n: 'Manager of the season', c: lg.name }); this.stop('review');
   }
   onSeason() { const c = this.club; if (!c) return; if (!LEAGUES[c.lg].cal) this.freshSeason(); }

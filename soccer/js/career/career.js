@@ -2,7 +2,7 @@
 import { World } from '../season/world.js';
 import { CUPS, CONT, INTL, LEAGUES } from '../season/rules.js';
 import { standings, table, levelRules, runOf, lastTable, compKey } from '../season/comp.js';
-import { quickMatch, L } from '../season/quick.js';
+import { open as openQuick, run as runQuick, close as closeQuick, change, chances, L } from '../season/quick.js';
 import { fromMatch, merge, logOf } from '../season/result.js';
 import { fill } from '../season/money.js';
 import { ymd, weekday, day as dayAt } from '../season/cal.js';
@@ -12,6 +12,7 @@ import { weatherFor } from '../data/weather.js';
 import { bestAwayKit } from '../data/teams.js';
 import { RNG, clamp, hashString } from '../core/math.js';
 import { nth, date, money, plural } from '../core/text.js';
+import { shapeUp } from './sheet.js';
 
 export class Career {
   constructor(W, U) { this.W = W; this.U = U; this.stops = []; this.live = null; this.last = null; this.wire(); }
@@ -64,30 +65,53 @@ export class Career {
     if (m.nt && k.type !== 'intl') { const cup = k.nat !== 'EUR' && db.team('nt-' + k.nat), big = [...this.W.c.values()].filter(c => c.id !== m.h && c.id !== m.a && c.team.capacity > 55000); stadium = cup ? cup.id : rng.pick(big.length ? big : [this.W.c.get(m.h)]).id; }
     const w = weatherFor(rng, this.teamInfo(stadium).country || '', mo); return { stadium, time: mid ? 'night' : rng.weighted([['day', 5], ['dusk', 3], ['night', 2]], x => x[1])[0], weather: w, fill: m.nt ? 0.98 : this.W.c.get(m.h) ? fill(this.W.c.get(m.h)) * (k.type === 'fr' ? 0.45 : 1) : 0.95 };
   }
-  /** Start working through my match. Nothing is final until finish() or simRest(). */
-  begin(m) { const k = this.W.comps[m.k], sides = [this.W.side(m.h, m, k), this.W.side(m.a, m, k)]; for (const s of sides) s.fm = null; this.live = { m, k, sides, at: 0, part: null, rules: levelRules(k, m), side: this.mySide(m) === m.h ? 0 : 1 }; sides[0].fm = this.fmOf(m.h, m, k); sides[1].fm = this.fmOf(m.a, m, k); return this.live; }
+  /** Start working through my match. Nothing is final until commit(). */
+  begin(m) {
+    const k = this.W.comps[m.k], sides = [this.W.side(m.h, m, k), this.W.side(m.a, m, k)]; sides[0].fm = this.fmOf(m.h, m, k); sides[1].fm = this.fmOf(m.a, m, k);
+    return this.live = { m, k, sides, at: 0, part: null, state: null, Q: null, over: false, rules: levelRules(k, m), side: this.mySide(m) === m.h ? 0 : 1 };
+  }
   fmOf(id, m, k) { return (this.isMine(m) && id === this.mySide(m) && this.lineup(m, k)?.formation) || this.W.c.get(id)?.fm || db.team(id).formation; }
-  /** Simulate up to a minute. Returns the new part of the record. */
-  simTo(until) { const V = this.live, r = quickMatch(this.W.rng, V.part ? V.state : V.sides, { neutral: !!V.m.nt, level: V.rules, from: V.at, x: V.part ? V.part.x : null, until }); r.from = V.at; r.end = r.e ? 120 : until; V.part = V.part ? merge(V.part, r) : r; V.state = r.state || null; V.at = r.end; return r; }
+  /** Play on paper up to a minute. The running match is live.Q until seal(). */
+  simTo(until) {
+    const V = this.live; if (V.over) return V.Q; if (!V.Q) { V.Q = openQuick(this.W.rng, V.state || V.sides, { neutral: !!V.m.nt, level: V.rules, from: V.at, x: V.part ? V.part.x : null, injuries: V.k.type !== 'fr' && this.U.injuries !== false }); V.Q.feed = []; }
+    runQuick(V.Q, until); V.at = V.Q.end; if (until >= 90) V.over = true; return V.Q;
+  }
+  /** Turn the paper part into a record, so that 3D can take over or the match can end. */
+  seal() { const V = this.live; if (!V.Q) return V.part; const Q = V.Q, r = closeQuick(Q); r.from = Q.from; r.end = Q.end; V.part = V.part ? merge(V.part, r) : r; V.state = r.state ? r.state.map((s, i) => ({ ...s, hold: V.sides[i].hold })) : null; V.Q = null; return V.part; }
+
+  // what a live screen shows and changes
+  score() { const V = this.live; return V.Q ? V.Q.res.x : V.part ? V.part.x : [0, 0]; }
+  /** Everything that has happened, newest last: { m, side, type, id, by } */
+  events() { const V = this.live, out = [], add = r => { for (const g of r.goals) out.push({ m: g[0], side: g[1], type: 'goal', id: g[2], by: g[3], how: g[4] }); for (const c of r.cards) out.push({ m: c[0], side: c[1], type: c[3] === 'r' ? 'red' : 'yellow', id: c[2] }); for (const s of r.subs) out.push({ m: s[0], side: s[1], type: 'sub', id: s[2], by: s[3] }); for (const j of r.inj) out.push({ m: j[3], side: j[4], type: 'injury', id: j[0], how: j[1] }); }; if (V.part) add(V.part); if (V.Q) { add(V.Q.res); for (const f of V.Q.feed || []) out.push({ m: f[0], side: f[1], type: f[3], id: f[2] }); } return out.sort((a, b) => a.m - b.m); }
+  /** The men on the pitch for a side, by place in the formation. */
+  men(i) { const V = this.live, S = V.Q ? V.Q.S[i] : V.state ? V.state[i] : V.sides[i], l = V.Q ? S.on : S.xi; return { on: l.map((q, j) => ({ ...q, i: q.i ?? j })), bench: S.bench, left: S.left ?? 5, tac: V.Q ? S.tac : S.tactics }; }
+  /** Tiredness during a match on paper. */
+  legs(q) { const V = this.live; return clamp((q.p.fitness ?? 1) - Math.max(0, V.at - (q.from || 0)) / 90 * (0.36 - 0.19 * clamp(((q.p.a?.stamina || 65) - 45) / 50, 0, 1)), 0.2, 1); }
+  numbers() { const V = this.live, p = V.part?.st, c = V.Q ? chances(V.Q) : null, s = i => (V.Q ? V.Q.S[i] : null), poss = c ? Math.round(c[2] * 100) : p ? p[0].poss : 50; return [0, 1].map(i => ({ shots: (p?.[i]?.shots || 0) + (s(i)?.sh || 0), onTarget: (p?.[i]?.onTarget || 0) + (s(i)?.so || 0), xg: Math.round(((p?.[i]?.xg || 0) + (s(i) ? s(i).xg * 0.8 + s(i).sh * 0.02 : 0)) * 100) / 100, poss: i ? 100 - poss : poss })); }
+  liveSub(outId, inId) { const V = this.live; if (V.over) return false; if (!V.Q) this.simTo(V.at); const s = V.Q?.S[V.side]; if (!s) return false; const q = s.on.find(x => x.p.id === outId), b = s.bench.find(p => p.id === inId); if (!q || !b || (q.pos === 'GK') !== (b.pos === 'GK')) return false; return change(V.Q, s, Math.min(90, V.at + 1), q, b); }
+  livePlace(a, b) { const s = this.live.Q?.S[this.live.side], x = s?.on.find(q => q.p.id === a), y = s?.on.find(q => q.p.id === b); if (!x || !y || x.pos === 'GK' || y.pos === 'GK') return false; [x.pos, y.pos] = [y.pos, x.pos]; [x.i, y.i] = [y.i, x.i]; return true; }
+  liveTactics(T) { const V = this.live; if (V.Q) V.Q.S[V.side].tac = { ...T }; else (V.state || V.sides)[V.side].tactics = { ...T }; }
+  liveShape(f) { const V = this.live, s = V.Q?.S[V.side]; V.sides[V.side].fm = f; if (!s) return; const slots = FORMATIONS[f], by = new Map(s.on.map(q => [q.p, q])), got = shapeUp(s.on.map(q => q.p), slots); got.forEach((p, i) => { const q = p && by.get(p); if (q) { q.pos = slots[i].pos; q.i = i; } }); }
+
   /** Everything startMatch needs for the part from now to the end. */
   spec(o = {}) {
-    const V = this.live, m = V.m, S = V.state || V.sides, ids = [m.h, m.a], fms = ids.map((id, i) => V.sides[i].fm), lift = this.lift?.(m) || 0, line = [], teams = ids.map((id, i) => {
-      const slots = FORMATIONS[fms[i]], left = S[i].xi.slice(), xi = V.state ? slots.map(s => { const j = left.findIndex(q => q.pos === s.pos); return j < 0 ? null : left.splice(j, 1)[0]; }) : S[i].xi; if (V.state) xi.forEach((q, j) => { if (!q && left.length) xi[j] = left.shift(); });
-      const men = [...xi.filter(Boolean).map(q => q.p), ...S[i].bench], t = this.matchTeam(id, men, fms[i], S[i].tactics, i === V.side ? lift : 0), by = new Map(t.players.map(p => [p.id, p])); line[i] = { xi: xi.map(q => q && by.get(q.p.id)), bench: S[i].bench.map(p => by.get(p.id)), formation: fms[i], tactics: S[i].tactics }; if (i === V.side) Object.assign(line[i], this.sheetExtra?.(line[i].xi, m) || null); return t;
+    this.seal(); const V = this.live, m = V.m, S = V.state || V.sides, ids = [m.h, m.a], fms = V.sides.map(s => s.fm), lift = this.lift?.(m) || 0, line = [], teams = ids.map((id, i) => {
+      const xi = FORMATIONS[fms[i]].map((s, j) => S[i].xi.find((q, n) => (q.i ?? n) === j) || null), men = [...xi.filter(Boolean).map(q => q.p), ...S[i].bench], t = this.matchTeam(id, men, fms[i], S[i].tactics, i === V.side ? lift : 0), by = new Map(t.players.map(p => [p.id, p]));
+      line[i] = { xi: xi.map(q => q && by.get(q.p.id)), bench: S[i].bench.map(p => by.get(p.id)), formation: fms[i], tactics: S[i].tactics }; if (i === V.side) Object.assign(line[i], this.sheetExtra?.(line[i].xi, m) || null); return t;
     });
-    const at = this.scene(m), k = V.k; const ground = this.teamInfo(at.stadium); return { home: teams[0], away: teams[1], homeKit: 0, awayKit: bestAwayKit(teams[0], 0, teams[1]), side: V.side, stadium: ground.id === m.h ? 'home' : ground.id, time: at.time, weather: at.weather, fill: at.fill, rules: { offside: true, fouls: true, injuries: this.U.injuries !== false && k.type !== 'fr', ...(V.rules || { extraTime: false }) }, lineups: line, title: this.matchTitle(m), career: this, start: V.at ? { clock: V.at, goals: V.part.x, log: logOf(V.part, id => this.p(id)?.last || ''), subsLeft: V.state.map(s => s.left), booked: V.state.flatMap(s => s.xi.filter(q => q.y).map(q => q.p.id)) } : null, ...o };
+    const at = this.scene(m), k = V.k, ground = this.teamInfo(at.stadium); return { home: teams[0], away: teams[1], homeKit: 0, awayKit: bestAwayKit(teams[0], 0, teams[1]), side: V.side, stadium: ground.id === m.h ? 'home' : ground.id, time: at.time, weather: at.weather, fill: at.fill, rules: { offside: true, fouls: true, injuries: this.U.injuries !== false && k.type !== 'fr', ...(V.rules || { extraTime: false }) }, lineups: line, title: this.matchTitle(m), career: this, start: V.at ? { clock: V.at, goals: V.part.x, log: logOf(V.part, id => this.p(id)?.last || ''), subsLeft: V.state.map(s => s.left), booked: V.state.flatMap(s => s.xi.filter(q => q.y).map(q => q.p.id)) } : null, ...o };
   }
   /** Take what was played in 3D so far into the record. Leaves the match ready to be simulated on. */
   absorb(M) {
-    const V = this.live, r = fromMatch(M); V.part = V.part ? merge(V.part, r) : r; if (M.phase === 'fulltime') { V.state = null; V.at = r.end; return V.part; }
-    V.state = M.teams.map((t, i) => ({ xi: t.active.filter(p => !(p.injury?.sev > 0.55)).map(p => { const q = this.p(p.id); q.fitness = p.fitness; return { p: q, pos: p.slot.pos, y: p.yellow ? 1 : 0, st: 0 }; }), bench: t.bench.map(d => this.p(d.id)), left: t.subsLeft, tactics: { ...t.tactics }, boost: V.sides[i].boost, pen: V.sides[i].pen, care: V.sides[i].care })); V.at = Math.min(89, r.end); if (M.half > 2) V.at = 89; return V.part;
+    const V = this.live, r = fromMatch(M); V.part = V.part ? merge(V.part, r) : r; if (M.phase === 'fulltime') { V.state = null; V.at = r.end; V.over = true; return V.part; }
+    V.state = M.teams.map((t, i) => { const slots = FORMATIONS[t.formation]; V.sides[i].fm = t.formation; return { xi: t.active.filter(p => !(p.injury?.sev > 0.55)).map(p => { const q = this.p(p.id); q.fitness = p.fitness; const at = slots.indexOf(p.slot); return { p: q, pos: p.slot.pos, i: at < 0 ? p.index : at, y: p.yellow ? 1 : 0, st: 0 }; }), bench: t.bench.map(d => this.p(d.id)), left: t.subsLeft, tactics: { ...t.tactics }, boost: V.sides[i].boost, pen: V.sides[i].pen, care: V.sides[i].care, hold: V.sides[i].hold }; }); V.at = Math.min(89, r.end); if (M.half > 2) V.at = 89; return V.part;
   }
-  /** Play the rest on paper and write the result down. */
-  simRest() { const V = this.live; if (!V.part || V.state) this.simTo(90); return this.commit(); }
+  /** The computer plays the rest, and the result counts. */
+  simRest() { const V = this.live; if (!V.over) { for (const s of [...V.sides, ...(V.state || []), ...(V.Q?.S || [])]) s.hold = false; this.simTo(90); } this.seal(); return this.commit(); }
   /** The match is over: tell the world. */
-  commit() { const V = this.live; this.last = { m: V.m, k: V.k, r: V.part, side: V.side }; this.live = null; this.W.apply(V.m, V.part); this.W.playDay(); this.afterMatch?.(this.last); return this.last; }
+  commit() { const V = this.live; this.seal(); this.last = { m: V.m, k: V.k, r: V.part, side: V.side }; this.live = null; this.W.apply(V.m, V.part); this.W.playDay(); this.afterMatch?.(this.last); return this.last; }
   /** From kick-off to the end in one go. */
-  simulate(m = this.today()) { this.begin(m); this.simTo(90); return this.commit(); }
+  simulate(m = this.today()) { this.begin(m); return this.simRest(); }
 
   // ---------------------------------------------------------------- the story so far
   onDay() {} onSeason() {} onReview() {} onResult() {} onStage() {}

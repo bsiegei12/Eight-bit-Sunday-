@@ -232,6 +232,7 @@ function mexRound(c, S, last, o) {
 /** Where a club stands in plain words: "3rd", "Quarter-finals", "Winners", "Out in the fifth round". */
 export function runOf(c, id) {
   if (c.champ === id) return 'Winners'; let best = null, out = false; for (const S of c.stages) if (S.t === 'ko') { for (const t of S.ties) if (t.a === id || t.b === id) { best = S.n; out = t.w !== null && t.w !== id; } if (S.byes?.includes(id)) { best = S.n; out = false; } }
+  if (best === 'Third place') { const t = c.stages.find(S => S.n === 'Third place' && S.t === 'ko')?.ties.find(q => q.a === id || q.b === id); return t?.w === id ? 'Third place' : t?.w ? 'Fourth place' : 'Third-place match'; }
   if (best) return best === 'Final' && out ? 'Runners-up' : out ? `Out in the ${best.toLowerCase()}` : best; for (let s = c.stages.length - 1; s >= 0; s--) if (c.stages[s].t === 'table') for (let g = 0; g < c.stages[s].groups.length; g++) { const r = table(c, s, g).find(q => q.id === id); if (r) return r; } return null;
 }
 /** Still in it? */
