@@ -1,0 +1,11 @@
+{
+  "name": "sunday-eleven",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Sunday Eleven - a 3D soccer simulator for the browser",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "test": "node --test tests/"
+  }
+}
