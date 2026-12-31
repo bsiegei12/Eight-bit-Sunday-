@@ -68,8 +68,9 @@ function blend(x) {
  * Everything the simulation needs to know about difficulty.
  * @param level   level id, or a number 0..5
  * @param sliders overrides, only the ones the player has changed
+ * @param solo    the user has one player only: both teams play close to their ratings, and the level shows where it meets the user
  */
-export function makeProfile(level = 'pro', sliders = null) {
+export function makeProfile(level = 'pro', sliders = null, solo = false) {
   const x = typeof level === 'number' ? clamp(level, 0, LEVELS.length - 1) : LEVELS.indexOf(levelById(level));
   const b = blend(x), s = { ...b.sliders, ...(sliders || {}) }, A = s.shoot / 100, P = s.pass / 100;
   const cpu = {
@@ -77,8 +78,9 @@ export function makeProfile(level = 'pro', sliders = null) {
     shotErr: bend(s.oppShot, 2.5, 1, 0.6), keeper: bend(s.keeper, 0.5, 0.97, 1.24), support: 0.4,
   };
   const mates = { ...b.mates, wit: 1, passErr: lerp(1.25, 0.55, P), shotErr: lerp(1.2, 0.5, A), touch: s.touch / 50, lapse: 0, tempo: 1, adapt: 0.35, mark: 0, lagMark: 0 };
+  const near = (o, t) => { const r = { ...o }; for (const k of Object.keys(NEUTRAL)) if (typeof r[k] === 'number') r[k] = lerp(r[k], NEUTRAL[k], t); return r; };
   return {
-    x, id: LEVELS[Math.round(x)].id, name: LEVELS[Math.round(x)].name, sliders: s, cpu, mates,
+    x, id: LEVELS[Math.round(x)].id, name: LEVELS[Math.round(x)].name, sliders: s, cpu: solo ? near(cpu, 0.82) : cpu, mates: solo ? near(mates, 0.9) : mates, duel: solo ? cpu : null,
     user: { shot: A, pass: P, shotErr: lerp(1.3, 0.3, A), passErr: lerp(1.35, 0.3, P), touch: s.touch / 50, sprint: bend(s.sprint, 0.92, 1, 1.09), help: b.help, auto: b.auto },
     speed: bend(s.speed, 0.78, 1, 1.2),
   };

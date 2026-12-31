@@ -360,7 +360,7 @@ export function press(m, p, prof, dt, contain = false) {
   const front = Math.abs(angleDiff(p.heading, toBall)) < 0.9;
   if (db < 1.42 && front) {
     const inBox = Math.abs(p.x - gx) < BOX.D && Math.abs(p.z) < BOX.HW;
-    let rate = lerp(0.5, 1.33, skill(p.data.aggression)) * prof.tackle * (exposed > 0.72 ? 2.4 : 0.8) * (o.shielding ? 0.45 : 1) * (inBox ? 0.75 : 1);
+    let rate = lerp(0.5, 1.33, skill(p.data.aggression)) * team.against(o).tackle * (exposed > 0.72 ? 2.4 : 0.8) * (o.shielding ? 0.45 : 1) * (inBox ? 0.75 : 1);
     const segm = segDist(o.x, o.z, p.x, p.z, b.x, b.z);
     if (segm.d < 0.3 && segm.t < 0.8) rate *= 0.12;                                        // his body is in the way: do not dive in
     if (p.yellow) rate *= 0.75;
@@ -370,7 +370,7 @@ export function press(m, p, prof, dt, contain = false) {
   if (beaten && db > 1.3 && db < 2.5 && o.speed > 5) {
     const lastMan = !team.active.some(q => q !== p && !q.isGK && (q.x - o.x) * team.dir < -1);
     const inBox = Math.abs(o.x - gx) < BOX.D && Math.abs(o.z) < BOX.HW;
-    const rate = (inBox ? 0.06 : 0.28) * prof.tackle * lerp(0.4, 1.5, skill(p.data.aggression)) * (p.yellow ? 0.3 : 1) * (lastMan ? 1.4 : 1);
+    const rate = (inBox ? 0.06 : 0.28) * team.against(o).tackle * lerp(0.4, 1.5, skill(p.data.aggression)) * (p.yellow ? 0.3 : 1) * (lastMan ? 1.4 : 1);
     if (m.rng.chance(rate * dt)) beginSlide(m, p);
   }
 }

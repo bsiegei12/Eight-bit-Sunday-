@@ -21,6 +21,11 @@ import { homeScreens } from './ui/screens/home.js';
 import { kickoffScreens } from './ui/screens/kickoff.js';
 import { optionScreens } from './ui/screens/options.js';
 import { matchScreens } from './ui/screens/match.js';
+import { careerScreens } from './ui/screens/careers.js';
+import { hubScreens } from './ui/screens/hub.js';
+import { dayScreens } from './ui/screens/matchday.js';
+import { profileScreens } from './ui/screens/profile.js';
+import { Desk } from './career/desk.js';
 import { Commentary } from './ui/commentary.js';
 import { Director } from './director.js';
 
@@ -31,7 +36,7 @@ const MOOD = ['Defend at all costs', 'Defensive', 'Balanced', 'Attacking', 'All-
 export class Game {
   constructor() {
     this.checkSaved(); this.canvas = $('view'); this.audio = new Audio(); this.input = new Input(this.canvas, $('touch')); this.hud = new Hud($('hud'), this.input);
-    this.ui = new UI($('ui'), this); this.ui.add({ ...homeScreens, ...kickoffScreens, ...optionScreens, ...matchScreens }); this.roleById = roleById;
+    this.ui = new UI($('ui'), this); this.ui.add({ ...homeScreens, ...kickoffScreens, ...optionScreens, ...matchScreens, ...careerScreens, ...hubScreens, ...dayScreens, ...profileScreens }); this.roleById = roleById; this.desk = new Desk(this);
     this.state = 'boot'; this.acc = 0; this.last = 0; this.match = null; this.controller = null; this.spec = null; this.crowd = 0.15; this.fps = 60; this.slow = 0; this.director = new Director(this);
     this.view = new MatchView(this.canvas, this.pickQuality()); this.studio = openStudio(this.view.renderer);
     const size = () => this.view.resize(innerWidth, innerHeight); addEventListener('resize', size); size();
@@ -69,15 +74,15 @@ export class Game {
   }
   /** The menu backdrop is a real ground with a real match going on in it. */
   backdrop() {
-    const S = store.setup, spec = { home: db.team(S.home), away: db.team(S.away), homeKit: S.homeKit, awayKit: S.awayKit, stadium: S.stadium, time: S.time, weather: S.weather === 'any' ? 'clear' : S.weather };
+    const S = store.setup, spec = this.desk.scene() || { home: db.team(S.home), away: db.team(S.away), homeKit: S.homeKit, awayKit: S.awayKit, stadium: S.stadium, time: S.time, weather: S.weather === 'any' ? 'clear' : S.weather };
     this.view.stopReplay(); this.view.clearMatch(); this.loadGround(spec); this.match = new Match({ ...spec, halfMinutes: 10 }); this.controller = null; this.view.loadMatch(this.match); this.view.camera.play('orbit', { hideMarkers: true }); this.view.resetRecording();
     for (let i = 0; i < 600; i++) this.match.step(); this.match.drain();
   }
   /** After new clubs are chosen the ground behind the menu follows, once the choice has settled. */
   dressBackdrop() { clearTimeout(this.dress); this.dress = setTimeout(() => { if (this.state === 'menu') this.backdrop(); }, 500); }
-  toTitle(screen = 'home') {
-    return this.fade(() => { this.state = 'menu'; this.spec = null; this.director.reset(); this.input.inMatch = false; this.audio.hush(); this.hud.root.hidden = true; this.backdrop(); this.ui.start('home'); if (screen !== 'home') this.ui.open(screen); this.syncTouch(); });
-  }
+  toTitle(screen = 'home') { return this.toMenu(() => { this.ui.start('home'); if (screen !== 'home') this.ui.open(screen); }); }
+  /** Leave the pitch and put a screen up. */
+  toMenu(show) { return this.fade(() => { this.state = 'menu'; this.spec = null; this.director.reset(); this.input.inMatch = false; this.audio.hush(); this.hud.root.hidden = true; this.backdrop(); show(); this.syncTouch(); }); }
 
   // ------------------------------------------------------------------ matches
 
@@ -92,24 +97,39 @@ export class Game {
     this.fade(() => {
       this.starting = false; const S = store.settings, D = store.setup, level = D.adaptive ? (D.adaptX ??= LEVELS.indexOf(levelById(D.difficulty))) : D.difficulty;
       this.view.stopReplay(); this.view.clearMatch(); this.loadGround(spec); this.director.reset(); this.adaptNote = null; this.pauseNote = null;
-      const m = this.match = new Match({ home: spec.home, away: spec.away, homeKit: spec.homeKit, awayKit: spec.awayKit, difficulty: level, sliders: D.sliders, adaptive: D.adaptive, halfMinutes: spec.halfMinutes || D.halfMinutes, humans: spec.side < 0 ? [] : [spec.side], seed: spec.seed, rules: spec.rules, lineups: spec.lineups, wet: conditionOf(spec.weather).wet, snow: conditionOf(spec.weather).snow });
-      this.controller = null; if (spec.side >= 0) { this.controller = new HumanController(m.teams[spec.side], { passAssist: S.passAssist, autoSwitch: S.autoSwitch, lock: spec.lock }); m.controllers.push(this.controller); }
+      const m = this.match = new Match({ home: spec.home, away: spec.away, homeKit: spec.homeKit, awayKit: spec.awayKit, difficulty: level, sliders: D.sliders, adaptive: D.adaptive, halfMinutes: spec.halfMinutes || D.halfMinutes, humans: spec.side < 0 || spec.coach ? [] : [spec.side], coach: spec.coach ? spec.side : -1, solo: !!spec.lock, seed: spec.seed, rules: spec.rules, lineups: spec.lineups, start: spec.start, wet: conditionOf(spec.weather).wet, snow: conditionOf(spec.weather).snow });
+      this.controller = null; this.place = null; if (spec.lock) { m.teams[spec.side].autoSubs = true; this.place = { t: 0, ok: 0, n: 0 }; } if (spec.side >= 0 && !spec.coach) { this.controller = new HumanController(m.teams[spec.side], { passAssist: S.passAssist, autoSwitch: S.autoSwitch, lock: spec.lock }); m.controllers.push(this.controller); }
       this.view.loadMatch(m); this.commentary = new Commentary(m, (t, urgent) => { this.hud.caption(t, urgent ? 3.4 : 2.6); this.audio.say(t, urgent); });
       this.ui.close(); this.hud.root.classList.remove('menu'); this.hud.start(m, this.controller, spec); this.hud.root.hidden = false; this.state = 'match'; this.input.inMatch = true; this.input.flush(); this.acc = 0; this.crowd = 0.3; this.syncTouch(); this.view.resetRecording();
       this.director.intro();
     }).catch(e => { this.starting = false; fatal('The match could not start', e.message); throw e; });
   }
+  /** The side the user gives orders to: played by hand, or coached from the bench. */
+  get mine() { return this.controller && !this.spec?.lock ? this.controller.team : this.spec?.coach ? this.match.teams[this.spec.side] : null; }
   firstHints() { if (this.controller && !store.data.seenHelp) { store.data.seenHelp = true; store.save(); this.tip = 9; } }
   pause(note = null) { if (this.state !== 'match' || this.ui.isOpen || !this.match || this.match.phase === 'fulltime' || this.director.end) return; this.pauseNote = note; this.audio.hush(); this.input.inMatch = false; this.input.releaseAll(); this.hud.root.classList.add('menu'); this.ui.start('pause'); this.syncTouch(); }
   resume() { this.pauseNote = null; this.ui.close(); this.hud.root.classList.remove('menu'); this.input.inMatch = true; this.input.flush(); this.last = 0; this.syncTouch(); if (this.controller) this.controller.charge = null; }
   nextHalf() { if (this.starting) return; this.starting = true; this.fade(() => { this.starting = false; this.match.startSecondHalf(); this.view.camera.stop(); this.view.resetRecording(); for (const e of this.match.drain()) this.event(e); this.resume(); }); }
+  // Career matches report back to the career that is open.
+  finishMatch() { this.desk.finish(); }
+  simulateRest() { this.desk.simRest(); }
+  talk(m) { return this.spec?.career ? this.desk.talk(m) : null; }
+  /** The created player has been taken off, sent off or carried off. */
+  benched(kind) { if (this.state !== 'match' || this.match.phase === 'fulltime') return; this.director.reset(); this.view.camera.stop(); this.audio.hush(); this.input.inMatch = false; this.input.releaseAll(); this.hud.root.classList.add('menu'); this.ui.start('benched', { kind }); this.syncTouch(); }
+  /** Stay and watch: nobody is controlled any more. */
+  watchOn() { this.match.controllers.length = 0; for (const p of this.match.players) p.controlled = false; this.match.teams[this.spec.side].human = false; this.controller = null; this.hud.start(this.match, null, this.spec); this.resume(); }
+  /** How well the created player keeps to the position: near its place in the team's shape, or near the ball. */
+  keepPlace(dt) {
+    const P = this.place, p = this.controller?.player, m = this.match; if (!P || !p || m.phase !== 'play' || (P.t += dt) < 0.25) return; P.t = 0; const k = p.ai, b = m.ball, away = Math.hypot(p.x - (k.hx ?? p.x), p.z - (k.hz ?? p.z)), ball = Math.hypot(p.x - b.x, p.z - b.z), mine = m.possTeam === p.team, far = mine ? 19 : 14; P.n++; P.ok += ball < 13 ? 1 : clamp01(1.6 - away / far);
+  }
+  discipline() { return this.place?.n > 40 ? this.place.ok / this.place.n : null; }
   recordResult() {
     const m = this.match, c = this.controller?.team, D = store.setup; if (!c) return;
     if (!this.spec.career) store.addResult({ gf: c.goals, ga: c.opp.goals, us: c.data.id, them: c.opp.data.id });
     if (D.adaptive) { const was = D.adaptX ?? 1; D.adaptX = +adaptLevel(was, { gf: c.goals, ga: c.opp.goals, xgf: c.stats.xg, xga: c.opp.stats.xg }).toFixed(2); store.save(); const n = x => LEVELS[Math.round(x)].name; this.adaptNote = Math.abs(D.adaptX - was) < 0.05 ? null : `Adaptive difficulty: the next match will be a little ${D.adaptX > was ? 'harder' : 'easier'}${n(was) !== n(D.adaptX) ? ` (${n(D.adaptX)})` : ''}.`; }
   }
   /** Change mentality without leaving the match. */
-  shiftMood(d) { const t = this.controller?.team; if (!t || this.spec.lock) return; const T = t.tactics; T.mentality = clamp(Math.round((T.mentality + d * 0.5) * 2) / 2, -1, 1); t.base = { ...T }; this.hud.caption(`Mentality: ${MOOD[Math.round((T.mentality + 1) * 2)]}`, 1.8, true); }
+  shiftMood(d) { const t = this.mine; if (!t) return; const T = t.tactics; T.mentality = clamp(Math.round((T.mentality + d * 0.5) * 2) / 2, -1, 1); t.base = { ...T }; this.hud.caption(`Mentality: ${MOOD[Math.round((T.mentality + 1) * 2)]}`, 1.8, true); }
 
   event(e) { const m = this.match; this.view.event(e, m); if (this.state !== 'match') return; this.audio.event(e, m); this.commentary.event(e); this.director.event(e); this.spec.onEvent?.(e, m); }
 
@@ -136,7 +156,7 @@ export class Game {
       const pace = this.state === 'match' ? m.profile.speed : 1; vdt = dt * pace; this.acc += vdt; let n = 0;
       while (this.acc >= TICK && n < 8) { this.acc -= TICK; n++; m.step(); for (const e of m.drain()) this.event(e); if (D.held) break; }
       if (n === 8) this.acc = 0;
-      if (this.state === 'match') { D.playTick(dt); this.commentary.tick(dt); } else if (m.phase === 'halftime' || m.phase === 'fulltime') this.backdrop();
+      if (this.state === 'match') { D.playTick(dt); this.commentary.tick(dt); this.keepPlace(dt); } else if (m.phase === 'halftime' || m.phase === 'fulltime') this.backdrop();
     }
     if (paused) vdt = 0; else if (this.state === 'match') D.tick(dt);
     if (this.ui.solid && !this.starting) { this.audio.update(dt, this.crowd, this.state === 'match' ? 0.2 : 0.16); return; }

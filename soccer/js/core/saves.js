@@ -13,9 +13,11 @@ class Saves {
   async list() { const db = await this.open(), l = db ? await done(db.transaction('meta').objectStore('meta').getAll()) : [...this.mem.values()].map(v => v.meta); return l.sort((a, b) => b.at - a.at); }
   /** Store a career. meta is what lists show; text is the career as JSON. */
   async write(id, meta, text) {
-    const data = await zip(text), m = { ...meta, id, at: Date.now(), size: data.length }, db = await this.open(); if (!db) { this.mem.set(id, { meta: m, data }); return m; }
+    const data = await zip(text), db = await this.open(), old = db ? await done(db.transaction('meta').objectStore('meta').get(id)) : this.mem.get(id)?.meta, m = { ...(old?.title ? { title: old.title } : null), ...meta, id, at: Date.now(), size: data.length }; if (!db) { this.mem.set(id, { meta: m, data }); return m; }
     const t = db.transaction(['meta', 'data'], 'readwrite'); t.objectStore('meta').put(m); t.objectStore('data').put(data, id); await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error || new Error('The save was refused')); }); return m;
   }
+  /** Give a career a name of its own, or '' to go back to the usual one. */
+  async rename(id, title) { const m = (await this.list()).find(q => q.id === id); if (!m) return; m.title = title.trim().slice(0, 40); const db = await this.open(); if (!db) { this.mem.get(id).meta = m; return; } const t = db.transaction('meta', 'readwrite'); t.objectStore('meta').put(m); await new Promise(ok => { t.oncomplete = t.onerror = ok; }); }
   async read(id) { const db = await this.open(), data = db ? await done(db.transaction('data').objectStore('data').get(id)) : this.mem.get(id)?.data; if (!data) throw new Error('This career is no longer stored here.'); return JSON.parse(await unzip(data)); }
   async remove(id) { const db = await this.open(); if (!db) { this.mem.delete(id); return; } const t = db.transaction(['meta', 'data'], 'readwrite'); t.objectStore('meta').delete(id); t.objectStore('data').delete(id); await new Promise(ok => { t.oncomplete = t.onerror = ok; }); }
   /** A career as a file to keep or take to another device. */

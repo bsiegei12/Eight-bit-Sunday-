@@ -412,7 +412,7 @@ function winBall(m, p, victim, slide, man) {
     const atk = skill(victim.data.dribbling) * 0.6 + skill(victim.data.balance) * 0.25 + skill(victim.data.strength) * 0.2 + (victim.shielding ? 0.35 : 0);
     const dfd = skill(p.data.standTackle) * 0.85 + skill(p.data.strength) * 0.2;
     // Assistance shows here: a beginner's tackles mostly come off, an easy opponent's mostly do not.
-    const soft = !p.team.human && victim.team.human ? Math.min(1, 0.45 + p.team.prof.tackle * 0.55) : 1, own = p.controlled ? (p.action?.help || 0) * 0.42 : 0;
+    const soft = !p.team.human && victim.team.human ? Math.min(1, 0.45 + p.team.against(victim).tackle * 0.55) : 1, own = p.controlled ? (p.action?.help || 0) * 0.42 : 0;
     if (!rng.chance(clamp(0.42 + (dfd - atk) * 0.65 + own, 0.2, 0.95) * soft)) {
       p.stun = Math.max(p.stun, 0.34); m.emit('tackleMiss', { p });
       // Late: he gets a piece of the man instead.
@@ -472,7 +472,7 @@ export function collidePlayers(m, dt) {
       if (d2 > r * r || d2 < 1e-8) continue;
       if (Math.abs(p.y - q.y) > 0.9) continue;
       const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, pen = r - d;
-      const mp = p.data.height * (1 + p.data.build * 0.15) + p.data.strength * 0.8, mq = q.data.height * (1 + q.data.build * 0.15) + q.data.strength * 0.8;
+      const mp = p.data.height * (1 + (p.data.build || 0) * 0.15) + p.data.strength * 0.8, mq = q.data.height * (1 + (q.data.build || 0) * 0.15) + q.data.strength * 0.8;
       const wp = mq / (mp + mq), wq = 1 - wp;
       p.x -= nx * pen * wp; p.z -= nz * pen * wp;
       q.x += nx * pen * wq; q.z += nz * pen * wq;
@@ -490,8 +490,8 @@ function shoulder(m, p, q, dt) {
   if (!o || o.busy) return;
   const e = o === p ? q : p;
   if (e.busy || e.isGK) return;
-  const s = x => skill(x.data.strength) + skill(x.data.balance) * 0.4 + x.data.build * 0.15 + (x.traits.has('bruiser') ? 0.16 : 0);
-  const soft = !e.team.human && o.team.human ? (1 - Math.min(1, e.team.prof.tackle)) * 0.45 : 0;
+  const s = x => skill(x.data.strength) + skill(x.data.balance) * 0.4 + (x.data.build || 0) * 0.15 + (x.traits.has('bruiser') ? 0.16 : 0);
+  const soft = !e.team.human && o.team.human ? (1 - Math.min(1, e.team.against(o).tackle)) * 0.45 : 0;
   const edge = s(e) * (e.pressing ? 1.15 : 0.7) - s(o) * (o.shielding ? 1.7 : 1) - 0.12 - soft;
   if (m.rng.chance(clamp(0.5 + edge * 1.6, soft ? 0.01 : 0.06, 2.2) * dt)) {
     o.start('stumble'); b.owner = null;
@@ -515,7 +515,7 @@ export function nickBall(m, dt) {
     if (Math.abs(angleDiff(p.heading, Math.atan2(b.z - p.z, b.x - p.x))) > 1.9) continue;
     if (p.isGK && m.canHandle(p)) { m.keeperGather(p); return; }
     p.touchCd = 0.3;
-    const ease = p.controlled ? 1 + m.profile.user.help : !p.team.human && o.team.human ? Math.min(1, p.team.prof.tackle) : 1;
+    const ease = p.controlled ? 1 + m.profile.user.help : !p.team.human && o.team.human ? Math.min(1, p.team.against(o).tackle) : 1;
     if (!m.rng.chance(lerp(0.07, 0.25, skill(p.data.standTackle)) * (o.shielding ? 0.35 : 1) * ease)) continue;
     o.stats.lost++; p.stats.tackles++; p.team.stats.tackles++;
     o.touchCd = 0.35;

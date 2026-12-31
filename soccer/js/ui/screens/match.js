@@ -38,15 +38,15 @@ export const timeline = m => (m.log.length ? h('ol.events', m.log.map(e => h('li
 export const matchScreens = {
   pause(ui) {
     const g = ui.game, m = g.match, spec = g.spec, item = (t, f, key) => h('button.hitem', { 'data-nav': '', 'data-key': key || t, onclick: f }, h('b', t));
-    const el = h('div.page.scrim.pausep', { style: clubVars({ kit: (g.controller?.team || m.teams[0]).kit }) }, h('div.hleft', h('h1', 'Paused'), g.pauseNote ? h('p.warn', g.pauseNote) : null, h('nav.hnav', { 'aria-label': 'Pause menu' }, item('Resume', () => g.resume(), 'resume'), g.controller && !spec.lock ? item('Team management', () => ui.open('team')) : null, item('Match facts', () => ui.open('stats')), item('Difficulty', () => ui.open('difficulty')), item('Controls', () => ui.open('controls')), item('Settings', () => ui.open('settings')),
+    const el = h('div.page.scrim.pausep', { style: clubVars({ kit: (g.controller?.team || g.mine || m.teams[0]).kit }) }, h('div.hleft', h('h1', 'Paused'), g.pauseNote ? h('p.warn', g.pauseNote) : null, h('nav.hnav', { 'aria-label': 'Pause menu' }, item('Resume', () => g.resume(), 'resume'), g.mine ? item('Team management', () => ui.open('team')) : null, item('Match facts', () => ui.open('stats')), item('Difficulty', () => ui.open('difficulty')), item('Controls', () => ui.open('controls')), item('Settings', () => ui.open('settings')),
       spec.career ? null : item('Restart match', async () => { if (await ui.ask({ title: 'Restart the match?', text: 'The score goes back to nil–nil.', yes: 'Restart' })) g.startMatch(spec); }),
       item(spec.career ? 'Simulate the rest' : 'Leave match', async () => { if (spec.career) { if (await ui.ask({ title: 'Simulate the rest?', text: 'The computer plays out the remaining minutes from the current score.', yes: 'Simulate' })) g.simulateRest(); } else if (await ui.ask({ title: 'Leave the match?', text: 'This result will not be counted.', yes: 'Leave', danger: true })) g.toTitle(); }))),
-    h('aside.hright.wide', scoreHead(m, spec.title), timeline(m)));
+    h('aside.hright.wide', scoreHead(m, spec.title), g.controller && spec.lock ? g.talk(m) : null, timeline(m)));
     return { el, onBack: () => g.resume(), actions: [{ key: 'start', fn: () => g.resume() }] };
   },
 
   team(ui, args, st) {
-    const g = ui.game, m = g.match, t = g.controller.team, tab = st.tab || 'lineup', bySlot = t.active.slice().sort((a, b) => a.index - b.index), short = p => ({ id: p.id, name: p.name, number: p.data.number, ovr: p.data.ovr, pos: p.data.pos, alt: p.data.alt, fit: p.fitness });
+    const g = ui.game, m = g.match, t = g.mine, tab = st.tab || 'lineup', bySlot = t.active.slice().sort((a, b) => a.index - b.index), short = p => ({ id: p.id, name: p.name, number: p.data.number, ovr: p.data.ovr, pos: p.data.pos, alt: p.data.alt, fit: p.fitness });
     const men = bySlot.map(p => ({ id: p.id, name: p.name, pos: p.slot.pos, role: p.role?.id })); let body;
     if (tab === 'lineup') {
       const out = id => t.subQueue.find(s => s.outId === id), inn = id => t.subQueue.find(s => s.inId === id), left = t.subsLeft - t.subQueue.length;
@@ -73,7 +73,7 @@ export const matchScreens = {
 
   half(ui) {
     const g = ui.game, m = g.match, [title, go] = { 2: ['Half time', 'Start second half'], 3: ['Level after 90 minutes', 'Start extra time'], 4: ['Extra time, half time', 'Start second period'], 5: ['Penalties to decide it', 'Start the shoot-out'] }[m.next] || ['Half time', 'Carry on'];
-    return ui.page({ title, cls: 'scrim report', noBack: true, onBack: () => {}, body: h('div.reportcols', h('div', scoreHead(m, g.spec?.title), g.talk?.(m) || null, statRows(m)), h('div', h('h2.sec', 'What happened'), timeline(m))), actions: [g.controller && !g.spec.lock ? { label: 'Team management', key: 'x', fn: () => ui.open('team') } : null, { label: 'Match facts', key: 'y', fn: () => ui.open('stats') }, { label: go, key: 'start', primary: true, first: '', fn: () => g.nextHalf() }] });
+    return ui.page({ title, cls: 'scrim report', noBack: true, onBack: () => {}, body: h('div.reportcols', h('div', scoreHead(m, g.spec?.title), g.talk?.(m) || null, statRows(m)), h('div', h('h2.sec', 'What happened'), timeline(m))), actions: [g.mine ? { label: 'Team management', key: 'x', fn: () => ui.open('team') } : null, { label: 'Match facts', key: 'y', fn: () => ui.open('stats') }, { label: go, key: 'start', primary: true, first: '', fn: () => g.nextHalf() }] });
   },
 
   full(ui) {

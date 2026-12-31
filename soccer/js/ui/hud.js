@@ -13,7 +13,7 @@ export class Hud {
       me: el('b'), fatigue: el('u'), energy: el('i'), note: el('small'), op: el('b'), radar: el('canvas.radar', { width: 428, height: 284 }), powi: el('i'), hint: el('div.hint', { hidden: true }), keys: el('div.keys'), rep: el('div.rep', { hidden: true }),
       big: el('div.big'), pic: el('div.pic', { hidden: true }), det: el('div.det'), fact: el('div.fact', { hidden: true }), wipe: el('div.wipe'), teams: el('div.teams'), pause: el('button.hud-btn', { tabindex: -1, 'aria-label': 'Pause' }, 'Pause'),
     };
-    const E = this.e; E.en = h('div.en', E.energy, E.fatigue); E.mePanel = h('div.who.me', E.me, E.en, E.note); E.pow = h('div.pow', { hidden: true }, E.powi); E.ban = h('div.lower', E.big, E.pic, E.det);
+    const E = this.e; E.en = h('div.en', E.energy, E.fatigue); E.mr = h('span.mr', { hidden: true }); E.jobs = h('ul.jobs', { hidden: true }); E.mePanel = h('div.who.me', E.jobs, h('div.nm', E.me, E.mr), E.en, E.note); E.pow = h('div.pow', { hidden: true }, E.powi); E.ban = h('div.lower', E.big, E.pic, E.det);
     root.append(h('div.sb', E.a, E.sc, E.b, E.ck, E.ad), E.sbt, E.pens, E.cap, E.mePanel, h('div.who.op', E.op), E.radar, E.pow, E.hint, E.keys, E.rep, E.ban, E.fact, E.teams, E.wipe, E.pause);
     E.pause.addEventListener('click', () => E.pause.blur()); this.g = E.radar.getContext('2d'); this.cache = {};
   }
@@ -23,7 +23,13 @@ export class Hud {
     // Radar colours: each side's shirt, unless it would vanish against the green or blend with the other side.
     const dots = m.teams.map(t => [kitTone(t.kit), t.kit.a, t.kit.b, t.kit.num, '#ffffff', '#ff8a3c'].find(c => contrast(c, '#10291d') > 2.6 && colorDistance(c, '#1c3a2a') > 95)); if (colorDistance(...dots) < 100) dots[1] = colorDistance(dots[0], '#ffffff') > 100 ? '#ffffff' : '#ff8a3c'; this.dot = dots;
     this.root.classList.toggle('touch', this.input.device === 'touch'); E.mePanel.hidden = !ctl; this.dress(E.mePanel, (ctl?.team || m.teams[0]).kit); this.dress(E.op.parentElement, (ctl?.team.opp || m.teams[1]).kit); this.dress(E.wipe, m.teams[0].kit);
-    E.sbt.textContent = spec.title || ''; E.pens.hidden = true; E.op.textContent = ''; this.lastOp = null; this.capT = this.banT = this.factT = 0; E.fact.hidden = true; for (const t of m.teams) for (const p of t.active) face(p.data, { team: t.data, kit: p.isGK ? null : t.kit, size: 8 }).keep = true; for (const q of [E.cap, E.ban, E.teams]) q.classList.remove('on'); E.rep.hidden = true; this.hint(null);
+    E.sbt.textContent = spec.title || ''; E.pens.hidden = true; E.mr.hidden = E.jobs.hidden = true; this.meT = 0; E.op.textContent = ''; this.lastOp = null; this.capT = this.banT = this.factT = 0; E.fact.hidden = true; for (const t of m.teams) for (const p of t.active) face(p.data, { team: t.data, kit: p.isGK ? null : t.kit, size: 8 }).keep = true; for (const q of [E.cap, E.ban, E.teams]) q.classList.remove('on'); E.rep.hidden = true; this.hint(null);
+  }
+  /** Rating so far and what the manager has asked for. Only when the user is one player of a career. */
+  mine(dt) {
+    const E = this.e, f = this.spec.me; this.meT = f ? (this.meT ?? 0) - dt : 1; if (this.meT > 0) return; this.meT = 0.8; const q = f?.(); if (!q) return;
+    const r = q.rating.toFixed(1), key = r + q.jobs.map(j => +j.ok).join(''); if (this.cache.mine === key) return; this.cache.mine = key; E.mr.hidden = E.jobs.hidden = false; E.mr.textContent = r; E.mr.className = 'mr ' + (q.rating >= 8 ? 'a' : q.rating >= 7 ? 'b' : q.rating >= 6 ? 'c' : 'd');
+    E.jobs.replaceChildren(...q.jobs.map(j => h('li', { class: j.ok ? 'ok' : '' }, h('i'), j.text)));
   }
   dress(el, kit) { for (const [k, v] of Object.entries(clubVars({ kit }))) el.style.setProperty(k, v); }
   set(el, key, v) { if (this.cache[key] !== v) { this.cache[key] = v; el.textContent = v; } }
@@ -54,7 +60,7 @@ export class Hud {
     const ad = m.added && !m.shootout ? `+${m.added}` : ''; if (this.cache.ad !== ad) { this.cache.ad = ad; E.ad.hidden = !ad; E.ad.textContent = ad; }
     m.teams.forEach((t, i) => { const n = t.stats.red, k = 'red' + i; if (this.cache[k] !== n) { this.cache[k] = n; (i ? E.b : E.a).querySelector('.rc').innerHTML = '<i></i>'.repeat(n); } });
     const pk = m.shootout ? m.shootout.taken.map(t => t.map(x => +x).join('')).join('|') : ''; if (this.cache.pk !== pk) { this.cache.pk = pk; E.pens.hidden = !m.shootout; E.sbt.hidden = !!m.shootout; if (m.shootout) E.pens.replaceChildren(...m.teams.map((t, i) => { const k = m.shootout.taken[i], n = Math.max(5, k.length, m.shootout.taken[1 - i].length); return h('div', h('b', t.data.short), Array.from({ length: n }, (_, j) => h('i', { class: k[j] === undefined ? '' : k[j] ? 'y' : 'n' }))); })); }
-    const p = this.ctl?.player;
+    const p = this.ctl?.player; if (this.spec.me && playing) this.mine(dt);
     if (p) {
       if (this.cache.me !== p.id) { this.cache.me = p.id; E.me.replaceChildren(...this.tag(p)); } E.energy.style.transform = `scaleX(${(p.energy * p.fitness).toFixed(3)})`; E.fatigue.style.width = `${((1 - p.fitness) * 100).toFixed(1)}%`;
       const low = p.energy * p.fitness < 0.3; if (this.cache.low !== low) { this.cache.low = low; E.en.classList.toggle('low', low); } this.set(E.note, 'note', p.injury ? 'Carrying a knock' : p.yellow ? 'Booked' : '');

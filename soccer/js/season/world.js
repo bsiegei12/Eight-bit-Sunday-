@@ -54,7 +54,7 @@ export class World {
     this.c.set(t.id, c); const list = t.squad ? db.squad(t.id) : t.players; for (const r of list) this.addPlayer(r, t.id); return c;
   }
   addPlayer(r, club) {
-    const p = new WP(); for (const k of STAT) if (r[k] !== undefined) p[k] = r[k]; p.id = r.id; p.club = club; p.o = r.ovr0 ?? r.ovr; p.ovr0 = p.o; p.pot = Math.max(r.potential || p.o, p.o); p.number = r.number || 0; p.alt = r.alt || [];
+    const p = new WP(); for (const k of STAT) if (r[k] !== undefined) p[k] = r[k]; p.id = r.id; p.club = club; p.o = r.ovr0 ?? r.ovr; p.ovr0 = p.o; p.pot = Math.max(r.potential || p.o, p.o); p.number = r.number || 0; p.alt = r.alt || []; round(p, db.poolOf(p.nation));
     if (r.finishing) { p.known = {}; for (const k in attributesOf({ ...r, id: r.id, known: null })) if (typeof r[k] === 'number') p.known[k] = r[k]; } if (!p.dob) p.dob = this.day - Math.round((r.age || 25) * 365.25 + (hashString(r.id) % 360)); p.age = ageOn(p.dob, this.day);
     Object.assign(p, { fit: 1, fitDay: this.day, mood: 0.62, form: 0, inj: null, ban: 0, yel: 0, loan: null, listed: 0, joined: r.joined || this.day - 400, hist: [], min: 0, last5: [] }); const c = this.c.get(club), h = hashString('c' + p.id);
     p.until = r.until && r.until > this.day ? r.until : dayAt(2027 + (p.age < 23 ? 2 : p.age < 30 ? 1 : 0) + h % (p.age > 32 ? 1 : 3), 6, 30); p.wage = c ? wageOf(p.o, c.lg, c.rep) : wageOf(p.o, '', 60); this.p.set(p.id, p); if (!club) { p.club = ''; if (!p.clubName) this.free.add(p.id); } return p;
@@ -81,8 +81,8 @@ export class World {
   next(id, from = this.day) { let b = null; for (const k of this.compsOf(id)) for (const m of k.m) if (!m.x && (m.h === id || m.a === id) && m.d >= from && (!b || m.d < b.d)) b = m; return b; }
   matchesOn(d) { return this.byDay.get(d) || []; }
   value(p) { return valueOf(p, this.day, this.c.get(p.club)?.lg); }
-  /** Season figures of a player: totals over the competitions in progress, or one competition. */
-  stats(id, key = null) { const t = blankLine(); for (const k in this.comps) if (!key || k === key) { const s = this.comps[k].sc[id]; if (s) for (let i = 0; i < t.length; i++) t[i] += s[i]; } return t; }
+  /** Season figures of a player: totals over the competitions in progress (friendlies do not count), or one competition. */
+  stats(id, key = null) { const t = blankLine(); for (const k in this.comps) if (key ? k === key : this.comps[k].type !== 'fr') { const s = this.comps[k].sc[id]; if (s) for (let i = 0; i < t.length; i++) t[i] += s[i]; } return t; }
   fitness(p) { return Math.min(1, p.fit + (this.day - p.fitDay) * 0.058); }
   hurt(p) { return p.inj && p.inj[1] > this.day ? p.inj : null; }
   ready(p) { return !this.hurt(p) && !p.ban; }
@@ -117,7 +117,7 @@ export class World {
     const k = this.comps[m.k], own = this.hooks.watch?.(m, k); record(k, m, { x: r.x, e: r.e, p: r.p, g: own || k.watch ? r.goals : r.goals.length ? r.goals.map(g => [g[0], g[1], g[2], g[3], g[4]]) : undefined }); if (r.motm) m.b = r.motm; const men = new Set();
     for (const q of r.men) {
       const p = this.p.get(q.id); if (!p) continue; men.add(p.id); const s = k.sc[p.id] || (k.sc[p.id] = blankLine()); for (let i = 0; i < s.length; i++) s[i] += q.line[i]; const min = q.line[L.mins], rt = q.line[L.rating] / 100;
-      p.fit = clamp(this.fitness(p) - (this.hooks.tire?.(p) ?? 1) * min / 90 * lerp(0.36, 0.17, clamp(((p.a.stamina || 65) - 45) / 50, 0, 1)) - (r.e ? 0.05 : 0), 0.25, 1); p.fitDay = this.day; p.min += min; if (min > 20) { p.last5.unshift(Math.round(rt * 10) / 10); p.last5.length = Math.min(5, p.last5.length); p.form = clamp((p.last5.reduce((x, y) => x + y, 0) / p.last5.length - 6.8) * 0.9, -1.5, 1.5) * Math.min(1, p.last5.length / 3); }
+      p.fit = clamp(this.fitness(p) - (this.hooks.tire?.(p) ?? 1) * min / 90 * (p.pos === 'GK' ? 0.07 : lerp(0.36, 0.17, clamp(((p.a.stamina || 65) - 45) / 50, 0, 1))) - (r.e ? 0.05 : 0), 0.25, 1); p.fitDay = this.day; p.min += min; if (min > 20) { p.last5.unshift(Math.round(rt * 10) / 10); p.last5.length = Math.min(5, p.last5.length); p.form = clamp((p.last5.reduce((x, y) => x + y, 0) / p.last5.length - 6.8) * 0.9, -1.5, 1.5) * Math.min(1, p.last5.length / 3); }
       if (k.type === 'intl') p.caps = (p.caps || 0) + 1, p.goals = (p.goals || 0) + q.line[L.goals]; if (q.line[L.yellow] && k.type === 'league') { p.yel++; if (p.yel % 5 === 0) p.ban++; } if (q.line[L.red]) p.ban += this.rng.chance(0.5) ? 1 : this.rng.chance(0.6) ? 2 : 3;
     }
     for (const id of [m.h, m.a]) for (const p of this.c.get(id)?.squad || []) if (p.ban && !men.has(p.id)) p.ban--; for (const [id, name, days] of r.inj) { const p = this.p.get(id); if (p) p.inj = [name, this.day + Math.max(1, Math.round(days * (this.hooks.heal?.(p) ?? 1))) + 1]; }

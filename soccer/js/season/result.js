@@ -4,6 +4,11 @@ import { L, LINE } from './quick.js';
 
 const BACK = new Set(['GK', 'CB', 'LB', 'RB']);
 
+/** One player's numbers in a 3D match. */
+export function lineFor(p, M, from = 0, end = Math.floor(M.clock)) {
+  const q = p.stats, ga = p.team.opp.goals, on = Math.round(p.on || 0), min = Math.max(0, Math.min(end, Math.round(p.off ?? end)) - on), red = p.sentOff && (p.yellow > 1 || M.log.some(e => e.type === 'red' && e.player === p));
+  return Object.assign(new Array(LINE.length).fill(0), { [L.apps]: 1, [L.starts]: on <= from && !from ? 1 : 0, [L.mins]: Math.max(1, min), [L.goals]: q.goals, [L.assists]: q.assists, [L.shots]: q.shots, [L.onTarget]: q.onTarget, [L.keyPasses]: q.keyPasses, [L.tackles]: q.tackles, [L.interceptions]: q.interceptions, [L.saves]: q.saves, [L.conceded]: q.conceded, [L.cleanSheets]: ga === 0 && min >= 60 && BACK.has(p.slot.pos) ? 1 : 0, [L.yellow]: M.log.some(e => !e.pre && e.type === 'yellow' && e.player === p) ? 1 : 0, [L.red]: red ? 1 : 0, [L.rating]: Math.round(rating(p, M) * 100), [L.passes]: q.passes, [L.passesOk]: q.passesOk, [L.xg]: Math.round(q.xg * 100) });
+}
 /** What has happened so far in a 3D match, as a record. Goals from before somebody took over (`pre`) are left out. */
 export function fromMatch(M) {
   const over = M.phase === 'fulltime', end = over ? (M.half > 2 ? 120 : 90) : Math.max(M.from || 0, Math.min(Math.floor(M.clock), M.halfEnd)), from = Math.round(M.from || 0), at = e => e.m, tot = M.teams[0].stats.possession + M.teams[1].stats.possession || 1;
@@ -13,10 +18,9 @@ export function fromMatch(M) {
     else if (e.type === 'sub') res.subs.push([at(e), e.side, e.player.id, e.off.id]); else if (e.type === 'injury') res.inj.push([e.player.id, e.player.injury?.name || 'Knock', e.player.injury?.days || 3, at(e), e.side]);
   }
   for (const t of M.teams) {
-    const s = t.stats, ga = t.opp.goals; res.st.push({ shots: s.shots, onTarget: s.onTarget, poss: Math.round(s.possession / tot * 100), corners: s.corners, fouls: s.fouls, offsides: s.offsides, xg: Math.round(s.xg * 100) / 100, passes: s.passes, passesOk: s.passesOk });
+    const s = t.stats; res.st.push({ shots: s.shots, onTarget: s.onTarget, poss: Math.round(s.possession / tot * 100), corners: s.corners, fouls: s.fouls, offsides: s.offsides, xg: Math.round(s.xg * 100) / 100, passes: s.passes, passesOk: s.passesOk });
     for (const p of allPlayers(t)) {
-      const on = Math.round(p.on || 0), off = Math.min(end, Math.round(p.off ?? end)), min = Math.max(0, off - on), q = p.stats, line = new Array(LINE.length).fill(0); if (!min && !played(p)) continue; const red = p.sentOff && (p.yellow > 1 || M.log.some(e => e.type === 'red' && e.player === p));
-      Object.assign(line, { [L.apps]: 1, [L.starts]: on <= from && !from ? 1 : 0, [L.mins]: Math.max(1, min), [L.goals]: q.goals, [L.assists]: q.assists, [L.shots]: q.shots, [L.onTarget]: q.onTarget, [L.keyPasses]: q.keyPasses, [L.tackles]: q.tackles, [L.interceptions]: q.interceptions, [L.saves]: q.saves, [L.conceded]: q.conceded, [L.cleanSheets]: ga === 0 && min >= 60 && BACK.has(p.slot.pos) ? 1 : 0, [L.yellow]: M.log.some(e => !e.pre && e.type === 'yellow' && e.player === p) ? 1 : 0, [L.red]: red ? 1 : 0, [L.rating]: Math.round(rating(p, M) * 100), [L.passes]: q.passes, [L.passesOk]: q.passesOk, [L.xg]: Math.round(q.xg * 100) });
+      const on = Math.round(p.on || 0), min = Math.min(end, Math.round(p.off ?? end)) - on; if (min <= 0 && !played(p)) continue; const line = lineFor(p, M, from, end);
       res.men.push({ id: p.id, side: t.side, pos: p.slot.pos, line, fit: p.fitness });
     }
   }

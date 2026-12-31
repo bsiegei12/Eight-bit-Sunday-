@@ -67,7 +67,7 @@ function drift(W, comps) { for (const k of comps) if (k.type === 'league') { con
 
 // ---------------------------------------------------------------- awards
 const score = (s, p, lv) => (s[L.apps] < 1 ? 0 : (s[L.rating] / s[L.apps] / 100 - 6) * 10 * Math.min(1, s[L.apps] / 24) + s[L.goals] * (p.pos === 'ST' ? 0.13 : 0.2) + s[L.assists] * 0.14 + s[L.cleanSheets] * (p.pos === 'GK' ? 0.3 : 0.08)) * lv;
-export function leaders(W, k, stat, n = 10, min = 0) { const i = L[stat]; return Object.entries(k.sc).filter(([, s]) => s[L.apps] >= min).map(([id, s]) => ({ p: W.p.get(id), s, v: stat === 'rating' ? s[i] / s[L.apps] / 100 : s[i] })).filter(r => r.p && r.v > 0).sort((a, b) => b.v - a.v || a.s[L.mins] - b.s[L.mins]).slice(0, n); }
+export function leaders(W, k, stat, n = 10, min = 0) { const i = L[stat]; return Object.entries(k.sc).filter(([, s]) => s[L.apps] >= min).map(([id, s]) => ({ p: W.p.get(id), s, v: stat === 'rating' ? s[i] / s[L.apps] / 100 : s[i] })).filter(r => r.p && r.v > 0 && (stat !== 'cleanSheets' || r.p.pos === 'GK')).sort((a, b) => b.v - a.v || a.s[L.mins] - b.s[L.mins]).slice(0, n); }
 function awards(W, comps) {
   const out = [], line = r => r && { p: r.p.id, name: r.p.name, club: r.p.club, v: Math.round(r.v * 100) / 100 }, all = new Map();
   for (const k of comps) { const lv = k.type === 'cont' ? { ucl: 1.35, uel: 1, uecl: 0.8 }[k.id] : k.type === 'league' ? 0.45 + (LEAGUES[k.id].rich || 0.3) * 0.35 + (LEAGUES[k.id].rep - 60) * 0.012 : k.type === 'cup' ? 0.6 : 1.3; for (const [id, s] of Object.entries(k.sc)) { const p = W.p.get(id); if (!p) continue; const v = score(s, p, lv) * (k.champ === p.club ? 1.12 : 1); all.set(id, (all.get(id) || 0) + v); }

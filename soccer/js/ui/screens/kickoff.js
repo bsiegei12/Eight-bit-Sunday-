@@ -11,7 +11,8 @@ import { CONDITIONS } from '../../data/weather.js';
 const PLAY = { possession: 'Patient passing side', press: 'High pressing side', direct: 'Direct, early balls forward', counter: 'Sits deep and breaks fast', balanced: 'Balanced side' };
 const lengths = [2, 3, 4, 5, 6, 8, 10, 15];
 
-export function chooseClub(ui, { title, value, exclude, onPick }) { ui.open('clubs', { title, value, exclude, onPick }); }
+/** Pick a club. leagues: only these. note(team): a line under the name instead of the formation. */
+export function chooseClub(ui, o) { ui.open('clubs', o); }
 
 export const kickoffScreens = {
   kickoff(ui, args, st) {
@@ -46,12 +47,12 @@ export const kickoffScreens = {
   },
 
   clubs(ui, args, st) {
-    const lg = st.league || db.leagueOf(args.value)?.id || db.leagues[0].id, q = st.q || '';
-    const list = q.trim().length > 1 ? db.searchClubs(q).slice(0, 60) : db.clubsOf(lg);
-    const tile = t => h('button.ctile', { 'data-nav': '', 'data-key': 'c-' + t.id, 'data-first': t.id === args.value ? '' : null, class: t.id === args.value ? 'on' : '', style: clubVars(t), disabled: args.exclude === t.id, onclick: () => { ui.stack.pop(); args.onPick(t.id); ui.render(); } }, h('i.sw'), crest(t, 40), h('span', h('b', args.grounds ? t.stadium : t.name), h('small', args.grounds ? `${t.name}${t.capacity ? ', ' + t.capacity.toLocaleString('en-GB') + ' seats' : ''}` : t.formation)), args.grounds ? null : ovr(t.ovr ?? Math.round((t.rating.att + t.rating.mid + t.rating.def) / 3)));
+    const all = args.leagues || db.leagues, own = all.find(l => l.clubs.includes(args.value)), lg = st.league || own?.id || all[0].id, q = st.q || '', of = id => all.find(l => l.id === id).clubs.map(c => db.team(c)).filter(Boolean), allowed = args.leagues && new Set(all.flatMap(l => l.clubs)), look = s => db.searchClubs(s).filter(t => !allowed || allowed.has(t.id)).slice(0, 60);
+    const list = q.trim().length > 1 ? look(q) : of(lg);
+    const tile = t => h('button.ctile', { 'data-nav': '', 'data-key': 'c-' + t.id, 'data-first': t.id === args.value ? '' : null, class: t.id === args.value ? 'on' : '', style: clubVars(t), disabled: args.exclude === t.id, onclick: () => { ui.stack.pop(); args.onPick(t.id); ui.render(); } }, h('i.sw'), crest(t, 40), h('span', h('b', args.grounds ? t.stadium : t.name), h('small', args.grounds ? `${t.name}${t.capacity ? ', ' + t.capacity.toLocaleString('en-GB') + ' seats' : ''}` : args.note ? args.note(t) : t.formation)), args.grounds ? null : ovr(t.ovr ?? Math.round((t.rating.att + t.rating.mid + t.rating.def) / 3)));
     const grid = h('div.cgrid', list.map(tile));
-    const find = h('input.field', { type: 'text', placeholder: 'Find a club', value: q, 'data-nav': '', 'data-key': 'find', 'aria-label': 'Find a club', oninput: e => { st.q = e.target.value; const l = st.q.trim().length > 1 ? db.searchClubs(st.q).slice(0, 60) : db.clubsOf(lg); grid.replaceChildren(...l.map(tile)); if (!l.length) grid.append(h('p.empty', 'No club with that name.')); } });
-    return ui.page({ title: args.title || 'Choose a club', cls: 'solid clubsp', body: h('div.split', h('nav.side', { 'data-scroll': '', 'aria-label': 'Leagues' }, find, db.leagues.map(l => h('button', { 'data-nav': '', 'data-key': 'l-' + l.id, 'aria-pressed': String(l.id === lg && q.trim().length < 2), onclick: () => { st.league = l.id; st.q = ''; ui.refresh(); } }, h('b', l.name), h('small', l.country)))), h('div.main', { 'data-scroll': '' }, grid)) });
+    const find = h('input.field', { type: 'text', placeholder: 'Find a club', value: q, 'data-nav': '', 'data-key': 'find', 'aria-label': 'Find a club', oninput: e => { st.q = e.target.value; const l = st.q.trim().length > 1 ? look(st.q) : of(lg); grid.replaceChildren(...l.map(tile)); if (!l.length) grid.append(h('p.empty', 'No club with that name.')); } });
+    return ui.page({ title: args.title || 'Choose a club', cls: 'solid clubsp', body: h('div.split', h('nav.side', { 'data-scroll': '', 'aria-label': 'Leagues' }, find, all.map(l => h('button', { 'data-nav': '', 'data-key': 'l-' + l.id, 'aria-pressed': String(l.id === lg && q.trim().length < 2), onclick: () => { st.league = l.id; st.q = ''; ui.refresh(); } }, h('b', l.name), h('small', l.country)))), h('div.main', { 'data-scroll': '' }, grid)) });
   },
 
   rules(ui, args, st) {

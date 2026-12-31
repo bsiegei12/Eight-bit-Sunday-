@@ -31,7 +31,11 @@ export class Team {
   }
   /** How this side thinks: the CPU opponent's profile, your team-mates' profile, or true to ratings when nobody is playing. */
   get prof() { const P = this.match.profile; return this.human ? P.mates : this.opp.human ? P.cpu : NEUTRAL; }
+  /** How hard this side may be on one opponent. With a single player under control, the level only counts against that player. */
+  against(o) { const D = this.match.profile.duel; return D && !this.human && o?.controlled ? D : this.prof; }
   get keeper() { return this.active.find(p => p.isGK) || null; }
+  /** Orders and substitutions come from a person. */
+  get led() { return this.human || !!this.coached; }
   refresh() { this.active = this.players.filter(p => !p.sentOff); }
 }
 
@@ -39,7 +43,7 @@ export class Match {
   constructor(opts) {
     const { home, away, homeKit = 0, awayKit = 1, difficulty = 'pro', halfMinutes = 4, seed = Date.now() & 0xffffffff, humans = [] } = opts;
     this.rng = new RNG(seed); this.seed = seed;
-    this.profile = opts.profile || makeProfile(difficulty, opts.sliders);
+    this.solo = !!opts.solo; this.profile = opts.profile || makeProfile(difficulty, opts.sliders, this.solo);
     this.adaptive = !!opts.adaptive; this.baseX = this.profile.x; this.sliders = opts.sliders || null;
     this.rules = { offside: true, fouls: true, injuries: true, extraTime: false, ...opts.rules };
     this.wet = opts.wet || 0;                               // 0 dry .. 1 soaked: heavier touches, slippery gloves, a ball that skids
@@ -53,7 +57,7 @@ export class Match {
     this.ball = new Ball();
     this.teams = [new Team(this, 0, home, home.kits[homeKit]), new Team(this, 1, away, away.kits[awayKit])];
     this.teams[0].opp = this.teams[1]; this.teams[1].opp = this.teams[0];
-    for (const h of humans) this.teams[h].human = true;
+    for (const h of humans) this.teams[h].human = true; if (opts.coach >= 0) this.teams[opts.coach].coached = true;
     for (const t of this.teams) {
       const l = opts.lineups?.[t.side] || pickLineup(t.data.players, t.formation);
       if (l.formation) t.formation = l.formation;
@@ -102,11 +106,11 @@ export class Match {
     const t = p.team, P = this.profile;
     return t.human ? (p.controlled ? { pass: P.user.passErr, shot: P.user.shotErr } : { pass: P.mates.passErr, shot: P.mates.shotErr }) : { pass: t.prof.passErr, shot: t.prof.shotErr };
   }
-  keeperBoost(team) { return team.human || team.opp.human ? team.prof.keeper : 1; }
-  paceOf(t) { return t.human ? this.profile.user.sprint * this.profile.mates.pace : t.opp.human ? this.profile.cpu.pace : 1; }
+  keeperBoost(team) { return team.human || team.opp.human ? team.against(this.lastShot?.p).keeper : 1; }
+  paceOf(t) { return t.human ? (this.solo ? 1 : this.profile.user.sprint) * this.profile.mates.pace : t.opp.human ? this.profile.cpu.pace : 1; }
   /** Change difficulty or sliders, also in the middle of a match. */
   setProfile(level, sliders = this.sliders) {
-    this.sliders = sliders; this.profile = makeProfile(level, sliders);
+    this.sliders = sliders; this.profile = makeProfile(level, sliders, this.solo);
     for (const t of this.teams) { t.paceMul = this.paceOf(t); for (const p of t.players) p.refreshSpeeds(); }
   }
   /** The minute this half ends, before stoppage time: 45, 90, and 105 and 120 in extra time. */
@@ -722,7 +726,7 @@ export class Match {
 
   /** Change the plan as the match goes: chase it, protect it, or go back to normal. */
   manage(t) {
-    if (t.human && !t.autoMentality) return;
+    if (t.led && !t.autoMentality) return;
     const diff = t.goals - t.opp.goals, min = this.clock, wit = t.prof.wit, T = t.tactics, B = t.base;
     let plan = 'normal';
     if (diff < 0 && min > 78 && diff > -3) plan = 'allout'; else if (diff < 0 && min > 58) plan = 'chase'; else if (diff > 0 && min > 74 && diff < 3) plan = 'protect'; else if (t.active.length < 11) plan = 'dig in';
@@ -770,7 +774,7 @@ export class Match {
 
   processSubs() {
     for (const t of this.teams) {
-      if (!t.human || t.autoSubs) this.cpuSubs(t);
+      if (!t.led || t.autoSubs) this.cpuSubs(t);
       this.replaceInjured(t);
       for (const { outId, inId } of t.subQueue) {
         const i = t.players.findIndex(p => p.id === outId), j = t.bench.findIndex(d => d.id === inId);

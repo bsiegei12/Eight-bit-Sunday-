@@ -87,7 +87,7 @@ export function teamThink(m, team) {
 function mood(m, team) {
   const diff = team.goals - team.opp.goals, left = clamp01(1 - m.clock / 90);
   let v = tacMent(team);
-  if (!team.human || team.autoMentality) {
+  if (!team.led || team.autoMentality) {
     if (diff < 0) v += clamp(-diff * 0.35, 0, 0.9) * (1.15 - left);
     if (diff > 0) v -= clamp(diff * 0.25, 0, 0.7) * (1.0 - left);
   }
@@ -137,7 +137,7 @@ function defendTasks(m, team, outfield, bx) {
     const humanOn = human && dist(human.x, human.z, target.x, target.z) < lerp(6.5, 3.2, m.profile.user.help) && (human.x - target.x) * dir < 0.6;
     const ranked = free.map(p => ({ p, c: cost(p) })).sort((a, z) => a.c - z.c);
     const zone = target.x * dir;                                                   // + = they have it in their own half
-    const P = team.prof, press = P.press * (0.75 + tacPress(team) * 0.5), stand = team.human ? 0 : clamp01(1 - P.press) ** 1.3 * 3.2;      // easier opponents stand off
+    const P = team.against(target), press = P.press * (0.75 + tacPress(team) * 0.5), stand = team.human ? 0 : clamp01(1 - P.press) ** 1.3 * 3.2;      // easier opponents stand off
     const deep = zone > 12 - tacPress(team) * 26 - team.mood * 10;                  // too far away to be worth pressing hard
     if (ranked.length) {
       const first = ranked[0].p;

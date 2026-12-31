@@ -25,6 +25,10 @@ export class Career {
   get club() { return this.W.c.get(this.U.club) || null; }
   get league() { return this.club ? this.W.comp(this.club.lg) : null; }
   get season() { const y = this.W.year; return `${y}/${String(y + 1).slice(2)}`; }
+  /** "2026/27", or "2026" for competitions that follow the calendar year. */
+  seasonOf(k) { return LEAGUES[k.id]?.cal || CUPS[k.id]?.cal || k.type === 'intl' || k.cal ? String(k.year) : `${k.year}/${String(k.year + 1).slice(2)}`; }
+  /** Clubs and teams to highlight in tables and lists. */
+  ids() { return [this.U.club, this.U.nt].filter(Boolean); }
   /** The side that is mine in this match. */
   mySide(m) { return m.h === this.U.club || m.a === this.U.club ? this.U.club : this.U.nt; }
   isMine(m) { const c = this.U.club, n = this.U.nt; return (!!c && (m.h === c || m.a === c)) || (!!n && (m.h === n || m.a === n)); }
@@ -52,7 +56,7 @@ export class Career {
   // ---------------------------------------------------------------- matches
   compName(k) { return k.type === 'fr' ? 'Friendly' : k.name; }
   /** "Premier League, round 12", "FA Cup, quarter-finals, second leg" */
-  matchTitle(m) { const k = this.W.comps[m.k], S = k.stages[m.s]; if (k.type === 'fr') return 'Friendly'; if (S.t === 'table') return `${k.name}, ${S.groups.length > 1 && k.type === 'intl' ? S.gn[S.groups.findIndex(g => g.includes(m.h))] : `round ${m.r}`}`; return `${k.name}, ${S.n.toLowerCase()}${S.legs === 2 ? (m.leg === 1 ? ', first leg' : ', second leg') : ''}`; }
+  matchTitle(m) { const k = this.W.comps[m.k], S = k?.stages[m.s]; if (!k) return 'Match'; if (k.type === 'fr') return 'Friendly'; if (S.t === 'table') return `${k.name}, ${S.groups.length > 1 && k.type === 'intl' ? S.gn[S.groups.findIndex(g => g.includes(m.h))] : `round ${m.r}`}`; return `${k.name}, ${S.n.toLowerCase()}${S.legs === 2 ? (m.leg === 1 ? ', first leg' : ', second leg') : ''}`; }
   teamInfo(id) { return this.W.c.get(id)?.team || db.team(id); }
   /** A team the way the 3D match wants it, with today's players. */
   matchTeam(id, men, fm, tac, lift = 0) {
@@ -118,7 +122,7 @@ export class Career {
   onChampion(k, t) { if (t === this.U.club || t === this.U.nt) { const T = { y: k.year, id: k.src || k.id, n: k.name, c: t, d: this.W.day }; if (k.type !== 'po' || k.src !== 'ned1') { (this.U.trophies ||= []).push(T); this.onTrophy?.(k, T); } } }
   /** Position in the league: { pos, of, row } */
   place(id = this.U.club) { const c = this.W.c.get(id), k = c && this.W.comp(c.lg); if (!k) return null; const g = k.stages[lastTable(k)].groups, i = Math.max(0, g.findIndex(l => l.includes(id))), t = table(k, lastTable(k), i), r = t.find(q => q.id === id); return r ? { pos: r.pos, of: t.length, row: r, comp: k } : null; }
-  formOf(id, n = 5) { const c = this.W.fixtures(id).filter(m => m.x && this.W.comps[m.k].type !== 'fr'); return c.slice(-n).map(m => { const w = this.won(m, id); return w > 0 ? 'W' : w < 0 ? 'L' : 'D'; }); }
+  formOf(id, n = 5, key = '') { const c = this.W.fixtures(id).filter(m => m.x && (key ? m.k === key : this.W.comps[m.k].type !== 'fr')); return c.slice(-n).map(m => { const w = this.won(m, id); return w > 0 ? 'W' : w < 0 ? 'L' : 'D'; }); }
   /** 1, 0 or -1 for a side after 90 or 120 minutes. */
   won(m, id) { const i = m.h === id ? 0 : 1; return Math.sign(m.x[i] - m.x[1 - i]) || (m.p ? Math.sign(m.p[i] - m.p[1 - i]) : 0); }
   scoreText(m) { return `${m.x[0]}–${m.x[1]}${m.p ? ` (${m.p[0]}–${m.p[1]} on penalties)` : m.e ? ' after extra time' : ''}`; }
